@@ -229,3 +229,24 @@ end
     # contributes the same sign).
     @test g[1] < 0
 end
+
+@testset "v0.3 per-star Gaia scale and floor" begin
+    row = hl_row()
+    # a dr3/v0-style row has no gaia_k_mag: kG is then required
+    @test_throws ErrorException HipparcosLegacyObs(row; target=:A, iad=HL_IAD)
+    r3 = merge(NamedTuple(pairs(row)), (gaia_k_mag=1.9, gaia_k_nss=1.774, gaia_c_floor=0.04))
+    gc = [r3.gaia_c_aa r3.gaia_c_ad; r3.gaia_c_ad r3.gaia_c_dd]
+    base = [r3.hip_c_aa r3.hip_c_ad; r3.hip_c_ad r3.hip_c_dd] .+
+           [r3.frame_var_aa r3.frame_var_ad; r3.frame_var_ad r3.frame_var_dd]
+    I2 = [1.0 0.0; 0.0 1.0]
+    o = HipparcosLegacyObs(r3; target=:A, iad=HL_IAD)                    # NSS factor left out
+    @test Matrix(o.Σ) ≈ base .+ (1.9^2 - 1) .* gc .+ 0.04 .* I2
+    @test o.kG ≈ 1.9
+    on = HipparcosLegacyObs(r3; target=:A, iad=HL_IAD, gaia_k_nss=true)
+    @test on.kG ≈ 1.9 * 1.774
+    ok = HipparcosLegacyObs(r3; target=:A, iad=HL_IAD, kG=HL_KG)           # scalar override; floor still added
+    @test Matrix(ok.Σ) ≈ base .+ (HL_KG^2 - 1) .* gc .+ 0.04 .* I2
+    o4 = HipparcosLegacyObs(r3; target=:A, iad=HL_IAD, pm_rows=true)
+    @test Matrix(o4.Σ)[3:4, 3:4] ≈ [r3.hip_cov_pmra_pmra r3.hip_cov_pmra_pmdec; r3.hip_cov_pmra_pmdec r3.hip_cov_pmdec_pmdec] .+
+        [r3.frame_pm_var_aa r3.frame_pm_var_ad; r3.frame_pm_var_ad r3.frame_pm_var_dd]
+end

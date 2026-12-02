@@ -43,10 +43,17 @@ columns are reachable with `getproperty` (a `NamedTuple`, a
 and either `hip_c_{aa,ad,dd}` (2 rows) or the `hip_cov_*` 4×4
 (ra, dec, pmra, pmdec) block and `frame_pm_var_{aa,ad,dd}` (4 rows).
 
-`kG` is the catalogue's Gaia error scale, `model.json` →
-`scale_parameters.kG`, **of the same release the row came from** (1.6239 for
-`dr3/v0`). It is required: leaving it out would understate every Hipparcos
-offset (WRITEUP §11.4).
+Gaia error scale. From `dr4/v0.3` the catalogue ships it **per star**:
+`gaia_k = gaia_k_mag × gaia_k_nss` (`model.json` kG × the G-bin factor
+kGb<bin>, × kGn for NSS-origin rows), plus an isotropic Gaia-side floor
+`gaia_c_floor` [mas²]. With `kG` omitted (the default) the row's `gaia_k_mag`
+is used, times `gaia_k_nss` only if `gaia_k_nss=true`: a fit that models the
+orbit from the Gaia epoch data should leave the NSS factor out (the v0.3
+README), hence the default `false`. `gaia_c_floor` is added to the position
+block whenever the row carries it. A scalar `kG` (e.g. 1.6239 for `dr3/v0`,
+whose rows have no `gaia_k_mag`) overrides the per-star scale; omitting it
+for such a row is an error, since leaving the scale out would understate
+every Hipparcos offset (WRITEUP §11.4).
 
 # The datum
 
@@ -55,14 +62,14 @@ at `t⋆ = J1991.25 + t_star` (the epoch of least position variance), as
 local-plane offsets [mas] about `(ra_gaiaframe, dec_gaiaframe)`:
 
     y = (pmra_hip − frame_dpmra, pmdec_hip − frame_dpmdec) · t_star
-    Σ = hip_c + frame_var + (kG² − 1) · gaia_c
+    Σ = hip_c + frame_var + (k² − 1) · gaia_c + gaia_c_floor · I
 
 `pm_rows=true`: four rows, the J1991.25 solution, position and proper motion,
 each with its frame term removed (WRITEUP §11.5):
 
     y = (0, 0, pmra_hip − frame_dpmra, pmdec_hip − frame_dpmdec)
     Σ = hip_cov[α*, δ, μα*, μδ] + blockdiag(frame_var, frame_pm_var)
-        + blockdiag((kG² − 1) · gaia_c, 0)
+        + blockdiag((k² − 1) · gaia_c + gaia_c_floor · I, 0)
 
 `gaia_c` is the catalogue's formal propagated Gaia covariance of the position
 at `t⋆`; in the 4-row form it is applied to the J1991.25 position, which
@@ -188,7 +195,8 @@ function HipparcosLegacyObs(row;
         target,
         blends=(),
         ref=Barycentre,
-        kG::Real,
+        kG::Union{Nothing,Real}=nothing,
+        gaia_k_nss::Bool=false,
         pm_rows::Bool=false,
         hip_id=nothing,
         iad=nothing,
@@ -200,7 +208,13 @@ function HipparcosLegacyObs(row;
     hip = isnothing(hip_id) ? Int(getproperty(row, :hip)) : Int(hip_id)
     hasproperty(row, :hip) && Int(getproperty(row, :hip)) != hip && error(
         "HipparcosLegacyObs: `hip_id=$hip` but the catalogue row is HIP $(getproperty(row, :hip)).")
+    if isnothing(kG)
+        hasproperty(row, :gaia_k_mag) || error(
+            "HipparcosLegacyObs: the row has no per-star `gaia_k_mag` (catalogue before dr4/v0.3); pass `kG` = model.json's kG of that release.")
+        kG = g(:gaia_k_mag) * (gaia_k_nss && hasproperty(row, :gaia_k_nss) ? g(:gaia_k_nss) : 1.0)
+    end
     kG >= 1 || @warn "HipparcosLegacyObs: kG = $kG < 1 shrinks the Hipparcos covariance; expected model.json's kG (≈1.6 for dr3/v0)."
+    floor_ = hasproperty(row, :gaia_c_floor) ? g(:gaia_c_floor) : 0.0
 
     loaded = isnothing(iad) ? hipparcos_iad(; hip_id=hip, catalog) : iad
     tab = loaded.table
@@ -211,7 +225,7 @@ function HipparcosLegacyObs(row;
     pmdec_g = g(:pmdec_hip) - g(:frame_dpmdec)
     fv = [g(:frame_var_aa) g(:frame_var_ad); g(:frame_var_ad) g(:frame_var_dd)]
     gc = [g(:gaia_c_aa) g(:gaia_c_ad); g(:gaia_c_ad) g(:gaia_c_dd)]
-    xs = (kG^2 - 1) .* gc
+    xs = (kG^2 - 1) .* gc .+ floor_ .* [1.0 0.0; 0.0 1.0]
 
     if pm_rows
         k = (:ra, :dec, :pmra, :pmdec)
