@@ -97,3 +97,42 @@ end
         end
     end
 end
+
+# Regression (v9.1 merge): the companion branch of the FGS likelihood was
+# only reached with a massive companion, which the zero-companion tests above
+# never exercised; two stale call signatures threw a MethodError there.
+@testset "FGSEpochAstromObs: massive companion" begin
+    path = joinpath(FGS_PRODUCT_DIR, FGS_PRODUCTS[1])
+    if !isfile(path)
+        @info "skipping FGS companion test: $path not found"
+    else
+        lp = map((0.0, 5e-3)) do m
+            A = Octofitter.Body(name="A", variables=@variables begin
+                mass = 0.82
+                flux_FGS = 1.0
+            end)
+            b = Octofitter.Body(name="b", about=A, variables=@variables begin
+                mass = $m
+                P = 2700.0
+                e = 0.1
+                ω = 0.5
+                i = 1.0
+                Ω = 2.0
+                tp = 57000.0
+                flux_FGS = 0.0
+            end)
+            obs = FGSEpochAstromObs(path; host=A, companions=(b,), name="FGS")
+            rs = obs.refsol
+            sys = Octofitter.System(name="fgscomp", bodies=[A, b], observations=[obs],
+                variables=(@variables begin
+                    ref_epoch = $(obs.ref_epoch_mjd)
+                    ra = $(rs.ra); dec = $(rs.dec); plx = $(rs.parallax)
+                    pmra = $(rs.pmra); pmdec = $(rs.pmdec); rv = $(rs.rv_kms * 1e3)
+                end))
+            model = Octofitter.LogDensityModel(sys; verbosity=0)
+            model.ℓπcallback(model.link(zeros(model.D)))
+        end
+        @test all(isfinite, lp)
+        @test lp[1] != lp[2]   # the companion reaches the likelihood
+    end
+end

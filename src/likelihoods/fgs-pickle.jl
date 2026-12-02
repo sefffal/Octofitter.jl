@@ -538,9 +538,9 @@ function _fgs_model!(
     # zero but whose partials are not, so `iszero` on it is false.
     active = map(c -> !iszero(PlanetOrbits._primal(masses[c.idx])), comps)
     if any(active)
-        f = _g23h_fluxratios(θ_obs, θ_system, :fluxratio, Val(:FGS), sys,
+        f = _g23h_fluxratios(θ_obs, :fluxratio, Val(:FGS), sys,
             hostref.idx, cidx, active, T)
-        photo = _g23h_photocentre(sys, hostref.idx, cidx, f)
+        photo = _g23h_photocentre(sys, hostref.idx, cidx, f, T)
         accumulate_offsets!(model_x, model_y, ctx, photo, reference)
     end
 
