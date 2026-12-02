@@ -97,6 +97,7 @@ ForwardDiff = "0.10, 1"
 HDF5 = "0.17"
 HostCPUFeatures = "0.1"
 HTTP = "1, 2"
+JSON = "0.21, 1"
 Interpolations = "0.13, 0.14, 0.15, 0.16"
 KernelDensity = "0.6"
 Latexify = "0.15, 0.16"
@@ -140,6 +141,7 @@ julia = "1.11"
 
 [extras]
 FiniteDiff = "6a86dc24-6348-571c-b903-95158fe2bd41"
+JSON = "682c06a0-de6a-54ab-a142-c8b1cf79cde6"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 # Pigeons is a weakdep, so `octofit_pigeons` has no methods unless it is loaded,
@@ -151,4 +153,4 @@ Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 # Julia 1 instead, and runtests.jl runs the block
 # when it is present.
 [targets]
-test = ["Test", "FiniteDiff"]
+test = ["Test", "FiniteDiff", "JSON"]

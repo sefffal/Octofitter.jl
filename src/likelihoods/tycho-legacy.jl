@@ -6,18 +6,129 @@
 # plain single-star five-parameter one (`early_epoch_use == "tycho2"` in
 # `hipparcos.parquet`), and for the 2.3 million Tycho-only stars.
 #
-# The recipe is WRITEUP §11.6 (with §10.4 for the neglected parallax, §10.5
-# for the blending response, §10.6 for the frame), used the Recipe B way
-# (§11.4): Gaia is modelled at the epoch level elsewhere, so the Tycho-2
-# observed position alone is the datum and Gaia is not data here. Tycho-2 has
-# no per-transit data, so there is no operator H: a companion enters as the
-# (blend-weighted) photocentre offset at the Tycho-2 mean epochs.
+# The recipe is WRITEUP §11.6 (§10.5 for the blending response, §10.6 for the
+# frame), used the Recipe B way (§11.4): Gaia is modelled at the epoch level
+# elsewhere, so the Tycho-2 observed position alone is the datum. The datum is
+# forward-modelled with the Tycho-2 *scan design* (the catalogue's
+# `tycho2_scan_design/v1`, SPEC.md): a Tycho-2 position is a full-mission,
+# position-only least-squares average of the star-mapper transits, so it is a
+# fixed linear functional of the star's path, Σ_k W_k path(t_k) + const.
 # ---------------------------------------------------
 
+# Across-scan information of one star-mapper transit relative to along scan
+# (SPEC: r = 0.20, the value the design files were built with).
+const _TYCSCAN_R = 0.2
+# Uncertainty of the design's parallax-leak vector b per unit parallax²
+# (SPEC "How wrong can W be", scan-law level): (aa, ad, dd).
+const _TYCSCAN_QB = (2.5e-3, 6e-5, 8.3e-4)
+
 """
-    TychoLegacyObs(row; target, blends=(), ref=Barycentre, band=:Hp,
-                   blend_response=:tycho, leak_variance=:model,
-                   plx_gaia=nothing, gaia_epoch=2017.5,
+    _tycscan_parallax(ra, dec, X, Y, Z) -> (pα*, pδ)
+
+Displacement per unit parallax at a barycentric Earth position `(X, Y, Z)`
+[au] of a star at `(ra, dec)` [deg]: position(t) = barycentric position +
+ϖ · (pα*, pδ). The convention of the design files (`tycho_scan.parallax_vectors`).
+"""
+@inline function _tycscan_parallax(ra, dec, X, Y, Z)
+    sα, cα = sincosd(ra)
+    sδ, cδ = sincosd(dec)
+    return (X * sα - Y * cα, X * cα * sδ + Y * sα * sδ - Z * cδ)
+end
+
+"""
+    _tycscan_weights(cpsi, spsi, w; r=0.2) -> (W, N)
+
+The position-only estimator of the Tycho-2 scan design (SPEC.md): for transit
+k with along-scan direction `u_k = (cpsi, spsi)` in (α*, δ), across-scan
+`v_k = (−spsi, cpsi)` and weight `w_k`,
+
+    M_k = w_k (u_k u_kᵀ + r v_k v_kᵀ),   N = Σ_k M_k,   W_k = N⁻¹ M_k
+
+so that Σ_k W_k = I. Returns `W::Vector{SMatrix{2,2}}` and `N`.
+"""
+function _tycscan_weights(cpsi, spsi, w; r=_TYCSCAN_R)
+    K = length(w)
+    M = Vector{SMatrix{2,2,Float64,4}}(undef, K)
+    for k in 1:K
+        c, s = Float64(cpsi[k]), Float64(spsi[k])
+        u = SVector(c, s)
+        v = SVector(-s, c)
+        M[k] = Float64(w[k]) * (u * u' + r * (v * v'))
+    end
+    N = sum(M)
+    Ni = inv(N)
+    return [Ni * Mk for Mk in M], N
+end
+
+_tycscan_col(cols, k::Symbol) = Float64.(collect(Tables.getcolumn(cols, k)))
+
+"""
+    tycho_scan_passes(ra, dec, orbits; h_deg=0.45) -> NamedTuple
+
+The predicted Hipparcos star-mapper passes of a sky position `(ra, dec)`
+[deg], one per Hipparcos orbit that crossed it: a Julia port of
+`tycho_scan.passes` of the Legacy catalogue's Tycho-2 scan design
+(`tycho2_scan_design/v1`). `orbits` is that product's `orbits.parquet` (2,293
+rows; any Tables.jl table with the columns `iorb, epoch, mx, my, mz, ex, ey,
+ez, lam_lo, lam_hi, rate, earth_x, earth_y, earth_z`); `h_deg` is the field
+half-width across scan (the file's metadata `h_deg`, 0.45°).
+
+In orbit j the scan-circle pole moves along `z(λ) = normalise(m_j + λ e_j)`,
+`λ ∈ [lam_lo_j, lam_hi_j]`; the star `s` is in the field while
+`|s ⋅ z(λ)| < sin h`. Expected field transits `w_j = rate_j ×` (length of
+that λ interval); along-scan direction `u = z × s`.
+
+Returns `(; iorb, epoch, cpsi, spsi, w, earth_x, earth_y, earth_z)` with
+`epoch` in Julian years from J1991.25 — the transit table
+[`TychoLegacyObs`](@ref) takes for Tycho-only entries (`design_source ==
+"scan_law"`).
+"""
+function tycho_scan_passes(ra::Real, dec::Real, orbits; h_deg::Real=0.45)
+    cols = Tables.columns(orbits)
+    c(k) = _tycscan_col(cols, k)
+    mx, my, mz = c(:mx), c(:my), c(:mz)
+    ex, ey, ez = c(:ex), c(:ey), c(:ez)
+    lam_lo, lam_hi, rate = c(:lam_lo), c(:lam_hi), c(:rate)
+    h = sind(h_deg)
+    sα, cα = sincosd(ra)
+    sδ, cδ = sincosd(dec)
+    s = SVector(cδ * cα, cδ * sα, sδ)
+    eα = SVector(-sα, cα, 0.0)
+    eδ = SVector(-sδ * cα, -sδ * sα, cδ)
+    keep = Int[]
+    cpsi = Float64[]; spsi = Float64[]; w = Float64[]
+    for j in eachindex(mx)
+        m = SVector(mx[j], my[j], mz[j])
+        e = SVector(ex[j], ey[j], ez[j])
+        g0 = dot(m, s)
+        g1 = dot(e, s)
+        # |g0 + λ g1| < h  (the normalisation of z is ignored: |λ| < 0.03)
+        flat = abs(g1) < 1e-12
+        lo, hi = if flat
+            abs(g0) < h ? (-Inf, Inf) : (Inf, -Inf)
+        else
+            a, b = (-h - g0) / g1, (h - g0) / g1
+            minmax(a, b)
+        end
+        ov = max(min(hi, lam_hi[j]) - max(lo, lam_lo[j]), 0.0)
+        ov > 0 || continue
+        λ = clamp(-g0 / (flat ? 1.0 : g1), lam_lo[j], lam_hi[j])
+        z = normalize(m + λ * e)
+        u = normalize(cross(z, s))
+        push!(keep, j)
+        push!(cpsi, dot(u, eα))
+        push!(spsi, dot(u, eδ))
+        push!(w, rate[j] * ov)
+    end
+    pick(k) = c(k)[keep]
+    return (; iorb=collect(Tables.getcolumn(cols, :iorb))[keep], epoch=pick(:epoch),
+        cpsi, spsi, w, earth_x=pick(:earth_x), earth_y=pick(:earth_y), earth_z=pick(:earth_z))
+end
+export tycho_scan_passes
+
+"""
+    TychoLegacyObs(row; design, transits, target, blends=(), ref=Barycentre,
+                   band=:Hp, blend_response=:tycho,
                    name="TycLegacy", variables=nothing)
 
 A Tycho-2 observed position from the Astrometric Legacy Catalogue — Tycho-2
@@ -27,37 +138,86 @@ the Tycho-2 measurement is the whole datum. It is the alternative to
 [`HipparcosLegacyObs`](@ref) for stars whose Hipparcos solution is unusable;
 see [`legacy_early_epoch_obs`](@ref).
 
-`row` is one row of the catalogue's `tycho2.parquet` (a `NamedTuple`, a
-`DataFrameRow`, …). The columns read are `tyc`, `ra_obs`, `dec_obs`,
-`epoch_ra`, `epoch_dec`, `sigma_ra`, `sigma_dec`, `corr_radec`,
-`frame_dra`, `frame_ddec`, `frame_var_{aa,ad,dd}`, `plx_leak_ra`,
-`plx_leak_dec`, `plx_leak_q_{aa,ad,dd}`, `plx_leak_offset_{ra,dec}` (0 if
-absent), `pos_flag`, `flags`, and — to recover the Gaia parallax the
-shipped σ's were built with — `d_ra`, `d_dec`, `dpm_g_tg_ra`, `dpm_g_tg_dec`.
+The datum is forward-modelled with the Tycho-2 **scan design**: the observed
+position is a full-mission (1989.85–1993.21), equal-weight, position-only
+average of the star-mapper transits, reduced to the published epochs
+`epoch_ra`, `epoch_dec` with an a-priori proper motion. It is *not* a
+measurement at the published epochs: the design's mean epochs are on median
+0.32 yr (α*) and 0.26 yr (δ) earlier, and an orbit is averaged over the
+transits (for P = 4–6 yr the averaged reflex is ~0.7 of the instantaneous one).
+
+# Inputs
+
+  * `row`: one row of the catalogue's `tycho2.parquet`, **dr4/v0.3.1 or
+    later** (the row must carry `plx_gaia`). Columns read: `tyc`, `ra_obs`,
+    `dec_obs`, `epoch_ra`, `epoch_dec`, `sigma_ra`, `sigma_dec`, `corr_radec`,
+    `frame_dra`, `frame_ddec`, `frame_var_{aa,ad,dd}`, `plx_leak_q_{aa,ad,dd}`,
+    `plx_gaia`, `pos_flag`, `flags`.
+  * `design`: the entry's row of the scan design's `tycho2_design.parquet`
+    (same `tyc`). Columns read: `tyc`, `design_source`, `E_{aa,ad,da,dd}`,
+    `b_ra`, `b_dec`, `plx_removed`, `const_ra`, `const_dec`.
+  * `transits`: the entry's transit table, any Tables.jl table with columns
+    `epoch` (Julian years from J1991.25), `cpsi`, `spsi`, `n_transits` (or
+    `w`), `earth_x`, `earth_y`, `earth_z` [au]:
+      - `design_source == "hipparcos_scan_records"`: the rows of
+        `hip_transits.parquet` with `hip == design.hip` (the star's own
+        Hipparcos scan records, one row per orbit, rejected records included);
+      - `design_source == "scan_law"`: [`tycho_scan_passes`](@ref)`(row.ra_obs,
+        row.dec_obs, orbits)` with `orbits` = `orbits.parquet`.
+    The constructor recomputes the design's epoch matrix `E` and leak vector
+    `b` from `transits` and throws if they differ from `design`'s (a wrong or
+    incomplete transit table).
+
+The design files are the Legacy catalogue's `tycho2_scan_design/v1` product
+(`orbits.parquet` 0.3 MB, `hip_transits.parquet`, `tycho2_design.parquet`; see
+its SPEC.md); Octofitter reads none of them itself. Usage:
+
+```julia
+using Parquet2, DataFrames          # any Tables.jl reader works
+tyc2 = DataFrame(Parquet2.Dataset("tycho2.parquet"); copycols=false)
+des = DataFrame(Parquet2.Dataset("tycho2_design.parquet"); copycols=false)
+row = tyc2[findfirst(==("1287-1724-1"), tyc2.tyc), :]; d = des[findfirst(==(row.tyc), des.tyc), :]
+tr = tycho_scan_passes(row.ra_obs, row.dec_obs, DataFrame(Parquet2.Dataset("orbits.parquet")))
+# Hipparcos entry instead: tr = hip_transits[hip_transits.hip .== d.hip, :]
+obs = TychoLegacyObs(row; design=d, transits=tr, target=:A, blends=(:B,))
+```
 
 # The datum
 
-Two rows, α* at `epoch_ra` and δ at `epoch_dec` (Julian years), as
-local-plane (gnomonic) offsets [mas] about the observed position
-`(ra_obs, dec_obs)`, with the frame term removed:
+Two numbers, local-plane (gnomonic) offsets [mas] (α*, δ) about the observed
+position `(ra_obs, dec_obs)`, with the frame term removed:
 
     y = (−frame_dra, −frame_ddec)
 
 # The model
 
-    model_α* = ξ(barycentre(epoch_ra)  ⊕ δx) + ϖ · plx_leak_ra  + plx_leak_offset_ra
-    model_δ  = η(barycentre(epoch_dec) ⊕ δx) + ϖ · plx_leak_dec + plx_leak_offset_dec
+Transit k (one per Hipparcos orbit, ~25–45 per star) has epoch `t_k`,
+along-scan direction `u_k = (cos ψ_k, sin ψ_k)`, across-scan `v_k`, and weight
+`w_k` (number of field transits). With `r = 0.2`,
 
-The barycentre comes from the system's **absolute frame**, propagated by
-PlanetOrbits (perspective acceleration from the system's `rv` included), and
-is projected exactly about the datum origin together with the photocentre
-offset `δx` (`⊕`: see [`_dr4_project`]). `ϖ` is the system's parallax: the
-Tycho-2 reduction did not solve for parallax for Tycho-only stars, so the
-observed position carries `ϖ × plx_leak` (WRITEUP §10.4); the leak is 0 for
-entries with a Hipparcos number.
+    M_k = w_k (u_k u_kᵀ + r v_k v_kᵀ),   N = Σ_k M_k,   W_k = N⁻¹ M_k
 
-`δx` is the response of `target` + `blends` relative to `ref`, evaluated at
-the instant of each mean epoch:
+and the modelled datum is
+
+    model = Σ_k W_k [ x(t_k) + ϖ P_k ] + const
+    const = −plx_removed · b + (T − E) μ_ap         (the design's const_ra, const_dec)
+
+with `x(t)` the photocentre's gnomonic position at `t` (the barycentre from
+the system's **absolute frame**, propagated by PlanetOrbits with perspective
+acceleration from `rv`, plus the blend-weighted offset `δx(t)`, projected
+exactly about the datum origin: see [`_dr4_project`]), `ϖ` the system's
+parallax on every draw, `P_k` the parallax displacement per unit parallax at
+`t_k` (Earth position from the transit table), `E = Σ_k W_k t_k` the 2×2
+epoch matrix, `b = Σ_k W_k P_k` the parallax leak vector, `T =
+diag(epoch_ra, epoch_dec)`, `plx_removed` the parallax the Tycho-2 reduction
+subtracted at each transit (Hipparcos-1997 for Hipparcos entries, 0 for
+Tycho-only ones), and `μ_ap` the a-priori motion the reduction used to move
+the position to the published epochs. Written against the Gaia linear path
+this is SPEC.md's `d − frame + persp ~ N(Σ_k W_k Δ(t_k) + (E − T)(μ_Gaia −
+μ_ap) − plx_removed b, Σ)`; the catalogue's `plx_leak_*` columns are *not*
+used (the parallax enters through `P_k`).
+
+`δx` is the response of `target` + `blends` relative to `ref`, at each `t_k`:
 
     δx = r(target) + Σ_k β(ρ_k) f_k / (1 + Σ_j f_j) · (r(blend_k) − r(target))
 
@@ -65,36 +225,43 @@ with `f_k` the blend's flux ratio in `band` (bodies' `flux_<band>`, or this
 observation's `fluxratio_tyc` variable), and `β(ρ)` the star-mapper's
 blending response measured in WRITEUP §10.5 (1 below 0.3″, the table's
 values to 2.5″, 0 beyond; the "P" column when `pos_flag == "P"`, else the
-normal one). `blend_response=:photocentre` uses `β ≡ 1`.
-
-**Approximation — no epoch smearing.** A Tycho-2 position is a mean over
-~3.2 yr of transits (1989.9–1993.2), not an instantaneous one. The model uses
-the instantaneous offset at the mean epoch; the error is ≈ ½ |d²δx/dt²| ·
-Var(t_transit) ≤ 2π² (σ_t/P)² · |δx| per axis for a circular orbit of
-period P, with σ_t ≈ 0.95 yr the rms spread of the transits — ≲ 7% of the
-reflex for P = 15 yr, ≲ 2% for P = 30 yr, ≲ 0.7% for P = 50 yr. Below
-P ≈ 10 yr it is not adequate (the reflex partly averages out); compare with
-the Tycho-2 σ (≥ 5 mas).
+normal one). `blend_response=:photocentre` uses `β ≡ 1`. The scan design is
+the single-star estimator; blended entries (`pos_flag` D/P, close pairs)
+need this response table on top of it.
 
 # Covariance
 
-    Σ(ϖ) = C_cal + frame_var − ϖ_G² Q + ϖ² Q
+    Σ(ϖ) = C_cal + frame_var − ϖ_G² Q_cat + (ϖ − plx_removed)² Q_b
 
-`C_cal` from `sigma_ra`, `sigma_dec`, `corr_radec` (already the 90°-rotated,
-scaled, neighbour-inflated calibrated ellipse, including the leak-vector
-uncertainty `ϖ_G² Q` at the Gaia parallax `ϖ_G`), `Q = plx_leak_q_*`.
-`leak_variance=:model` (default) swaps `ϖ_G² Q` for `ϖ² Q` with the model's
-parallax, as the catalogue README prescribes — Σ then varies per draw, and
-its log-determinant is evaluated in closed form (2×2, AD-friendly).
-`leak_variance=:gaia` keeps the shipped `C_cal` (fixed Σ). The Tycho-2
-calibrated errors carry no Gaia term (WRITEUP §11.6: "the propagated Gaia
-error is not included"), so there is no `(k²−1)·gaia_c` term as in Recipe B
-for Hipparcos.
+`C_cal` from `sigma_ra`, `sigma_dec`, `corr_radec` (the calibrated ellipse,
+which includes the catalogue's leak-vector variance `ϖ_G² Q_cat` at the Gaia
+parallax `ϖ_G = plx_gaia`, `Q_cat = plx_leak_q_*`; that term is removed),
+and `Q_b = [2.5e-3 6e-5; 6e-5 8.3e-4]` the uncertainty of the design's leak
+vector per unit parallax² (SPEC, scan-law level, used for own-record entries
+too as the upper bound SPEC states). The error in `W` multiplies the parallax
+left in the datum, `ϖ − plx_removed`, which is `ϖ` for Tycho-only entries.
+Σ varies per draw; its log-determinant is evaluated in closed form (2×2).
 
-`ϖ_G` is not a column of `tycho2.parquet`. Unless `plx_gaia` is given, it is
-recovered from the catalogue's own identity
-`dpm_g_tg = (d − frame − ϖ_G · plx_leak) / (gaia_epoch − epoch)` on the
-coordinate with the larger leak. It is only needed when `Q ≠ 0`.
+# Limits (SPEC.md)
+
+  * `μ_ap` is inferred, not documented: the reduction removed a motion close
+    to the truth (Hipparcos-1997 for Hipparcos entries, Tycho-2 otherwise),
+    but which one cannot be cleanly established; the term `(E − T)(μ_true −
+    μ_ap)` is ~1 mas rms, larger for binaries with a perturbed Hipparcos or
+    Tycho-2 proper motion.
+  * Equal weight per field transit, one epoch per orbit.
+  * Scan-law entries are less exact than own-record entries: the predicted
+    transit set and weights carry an rms error of 0.06 yr in `E`, and the
+    smeared prediction of a P ≈ 6 yr orbit is off by ~4–5% of its photocentre
+    amplitude (scaling as ~ amplitude × 2π/P × 0.06 yr); own-record entries
+    ~1–2.5%. This model error is not in Σ.
+  * Blends need the response table above; the design alone is the
+    single-star estimator.
+
+# Flags
+
+`flags & 32` (no five/six-parameter Gaia counterpart: no calibrated datum)
+throws; `flags & 16` (several Gaia sources within 3″) warns.
 
 # Frame
 
@@ -109,23 +276,23 @@ Catalog-convention data: `reduced_lighttime_free` is `true`.
 None by default. `fluxratio_tyc` (a tuple, one entry per blend) overrides the
 bodies' `flux_<band>` variables.
 """
-struct TychoLegacyObs{TTable,TTarget,TBlend,TRef,Band,TΣ} <: AbstractObs
+struct TychoLegacyObs{TTable,TTarget,TBlend,TRef,Band} <: AbstractObs
     table::TTable
     priors::Priors
     derived::Derived
     y::NTuple{2,Float64}            # datum [mas]
-    Σ::TΣ                           # Σ at the Gaia parallax (shipped σ + frame)
-    Σinv::Matrix{Float64}           # its inverse (leak_variance=:gaia)
-    lognorm::Float64                # its −½(2 log 2π + log det)
-    Σ0::NTuple{3,Float64}           # (aa, ad, dd) of Σ − ϖ_G² Q
-    Q::NTuple{3,Float64}            # (aa, ad, dd) of plx_leak_q
-    leak::NTuple{2,Float64}         # plx_leak_{ra,dec} [mas/mas]
-    leak_offset::NTuple{2,Float64}  # plx_leak_offset_{ra,dec} [mas]
-    model_leak_var::Bool
+    Σ0::NTuple{3,Float64}           # (aa, ad, dd) of C_cal + frame_var − ϖ_G² Q_cat
+    Q_b::NTuple{3,Float64}          # (aa, ad, dd) leak-vector uncertainty per unit plx²
+    plx_removed::Float64            # [mas]
+    t::Vector{Float64}              # transit epochs (MJD)
+    W::Vector{SMatrix{2,2,Float64,4}}
+    E::SMatrix{2,2,Float64,4}       # epoch matrix [Julian years]
+    b::SVector{2,Float64}           # leak vector [mas/mas]
+    cst::SVector{2,Float64}         # −plx_removed b + (T − E) μ_ap [mas]
     origin::NTuple{2,Float64}       # (ra_obs, dec_obs) [deg]
     basis::NTuple{9,Float64}
-    epoch_ra::Float64               # MJD
-    epoch_dec::Float64              # MJD
+    epoch_ra::Float64               # published epochs [Julian years]
+    epoch_dec::Float64
     plx_gaia::Float64
     photo_flag::Bool                # Tycho-2 pos_flag == "P"
     photocentre::Bool               # blend_response == :photocentre
@@ -135,6 +302,7 @@ struct TychoLegacyObs{TTable,TTarget,TBlend,TRef,Band,TΣ} <: AbstractObs
     ref::TRef
     tyc::String
     flags::Int
+    design_source::String
 end
 
 export TychoLegacyObs
@@ -142,74 +310,81 @@ export TychoLegacyObs
 likelihoodname(obs::TychoLegacyObs) = obs.name
 refspecs(obs::TychoLegacyObs) = (obs.target, obs.blends..., obs.ref)
 _refdesc(obs::TychoLegacyObs) = _blend_refdesc(obs.target, obs.blends, obs.ref)
-epochs(obs::TychoLegacyObs) = [obs.epoch_ra, obs.epoch_dec]
+epochs(obs::TychoLegacyObs) = obs.t
 
 _tycleg_jyear2mjd(y) = hipparcos_catalog_epoch_mjd + (y - 1991.25) * julian_year
-
-_tycleg_getor(row, k::Symbol, default) =
-    hasproperty(row, k) && !ismissing(getproperty(row, k)) ? Float64(getproperty(row, k)) : default
+_tycleg_str(row, k) = hasproperty(row, k) && !ismissing(getproperty(row, k)) ?
+    strip(string(getproperty(row, k))) : ""
 
 function TychoLegacyObs(row;
+        design,
+        transits,
         target,
         blends=(),
         ref=Barycentre,
         band::Symbol=:Hp,
         blend_response::Symbol=:tycho,
-        leak_variance::Symbol=:model,
-        plx_gaia::Union{Nothing,Real}=nothing,
-        gaia_epoch::Real=2017.5,
         name::AbstractString="TycLegacy",
         variables::Union{Nothing,Tuple{Priors,Derived}}=nothing,
     )
     g(k) = _hipleg_get(row, k)
+    gd(k) = _hipleg_get(design, k)
     blend_response in (:tycho, :photocentre) || error(
         "TychoLegacyObs: blend_response must be :tycho or :photocentre, got :$blend_response.")
-    leak_variance in (:model, :gaia) || error(
-        "TychoLegacyObs: leak_variance must be :model or :gaia, got :$leak_variance.")
+    tyc = _tycleg_str(row, :tyc)
 
+    flags = hasproperty(row, :flags) && !ismissing(row.flags) ? Int(row.flags) : 0
+    flags & 32 != 0 && error(
+        "TychoLegacyObs: Tycho-2 $tyc has flag 32 (no five/six-parameter Gaia counterpart): the catalogue has no calibrated datum for it.")
+    flags & 16 != 0 && @warn "TychoLegacyObs: Tycho-2 $tyc has flag 16: more than one Gaia source within 3″; the Tycho-2 position may include a neighbour (add it as a blend)."
+
+    hasproperty(row, :plx_gaia) || error(
+        "TychoLegacyObs: the row has no `plx_gaia` column; this model needs tycho2.parquet from dr4/v0.3.1 or later.")
+    ϖG = ismissing(row.plx_gaia) || isnan(g(:plx_gaia)) ? 0.0 : g(:plx_gaia)   # 0 was used where NaN
+
+    # --- the scan design
+    _tycleg_str(design, :tyc) == tyc || error(
+        "TychoLegacyObs: `design` is for Tycho-2 $(_tycleg_str(design, :tyc)), the row is $tyc.")
+    source = _tycleg_str(design, :design_source)
+    cols = Tables.columns(transits)
+    names_ = Tables.columnnames(cols)
+    tcol(k) = _tycscan_col(cols, k)
+    wk = :n_transits in names_ ? :n_transits : :w
+    ty = tcol(:epoch)
+    isempty(ty) && error("TychoLegacyObs: Tycho-2 $tyc: the transit table is empty.")
+    W, _ = _tycscan_weights(tcol(:cpsi), tcol(:spsi), tcol(wk))
+    ra_obs, dec_obs = g(:ra_obs), g(:dec_obs)
+    X, Y, Z = tcol(:earth_x), tcol(:earth_y), tcol(:earth_z)
+    P = [SVector(_tycscan_parallax(ra_obs, dec_obs, X[k], Y[k], Z[k])) for k in eachindex(X)]
+    E = sum(W[k] * (ty[k] + 1991.25) for k in eachindex(W))
+    b = sum(W[k] * P[k] for k in eachindex(W))
+    Ed = SMatrix{2,2}(gd(:E_aa), gd(:E_da), gd(:E_ad), gd(:E_dd))
+    bd = SVector(gd(:b_ra), gd(:b_dec))
+    maximum(abs, E - Ed) < 1e-4 && maximum(abs, b - bd) < 1e-4 || error("""
+        TychoLegacyObs: Tycho-2 $tyc: the transit table does not reproduce the design row \
+        (E = $(E) vs $(Ed), b = $(b) vs $(bd)). design_source = "$source": pass \
+        $(source == "scan_law" ? "tycho_scan_passes(row.ra_obs, row.dec_obs, orbits)" :
+          "the hip_transits.parquet rows with hip == design.hip (all of them)").""")
+    plx_removed = gd(:plx_removed)
+    cst = SVector(gd(:const_ra), gd(:const_dec))
+
+    # --- covariance
     sa, sd, ρ = g(:sigma_ra), g(:sigma_dec), g(:corr_radec)
     fv = (g(:frame_var_aa), g(:frame_var_ad), g(:frame_var_dd))
-    C = Symmetric([sa^2 + fv[1] ρ*sa*sd + fv[2]; ρ*sa*sd + fv[2] sd^2 + fv[3]])
-    F = cholesky(C)   # throws on a non-positive-definite block
-    lognorm = -0.5 * (2 * log(2π) + logdet(F))
-    Σinv = Matrix(inv(F))
-
-    leak = (g(:plx_leak_ra), g(:plx_leak_dec))
-    Q = (_tycleg_getor(row, :plx_leak_q_aa, 0.0), _tycleg_getor(row, :plx_leak_q_ad, 0.0),
-         _tycleg_getor(row, :plx_leak_q_dd, 0.0))
-    offs = (_tycleg_getor(row, :plx_leak_offset_ra, 0.0), _tycleg_getor(row, :plx_leak_offset_dec, 0.0))
-
-    ep_ra, ep_dec = g(:epoch_ra), g(:epoch_dec)
-    ϖG = if !isnothing(plx_gaia)
-        Float64(plx_gaia)
-    elseif all(iszero, Q)
-        0.0           # not needed
-    else
-        # dpm_g_tg = (d − frame − ϖ_G leak) / (T_G − epoch)  (catalogue README)
-        useα = abs(leak[1]) >= abs(leak[2])
-        d, fr, dpm, l, ep = useα ?
-            (g(:d_ra), g(:frame_dra), g(:dpm_g_tg_ra), leak[1], ep_ra) :
-            (g(:d_dec), g(:frame_ddec), g(:dpm_g_tg_dec), leak[2], ep_dec)
-        v = (d - fr - dpm * (gaia_epoch - ep)) / l
-        isfinite(v) || error(
-            "TychoLegacyObs: cannot recover the Gaia parallax from the row (no Gaia counterpart or zero leak); pass `plx_gaia`.")
-        v
-    end
-    Σ0 = (C[1, 1] - ϖG^2 * Q[1], C[1, 2] - ϖG^2 * Q[2], C[2, 2] - ϖG^2 * Q[3])
+    Qc = (g(:plx_leak_q_aa), g(:plx_leak_q_ad), g(:plx_leak_q_dd))
+    C = (sa^2 + fv[1], ρ * sa * sd + fv[2], sd^2 + fv[3])
+    Σ0 = (C[1] - ϖG^2 * Qc[1], C[2] - ϖG^2 * Qc[2], C[3] - ϖG^2 * Qc[3])
     Σ0[1] > 0 && Σ0[3] > 0 && Σ0[1] * Σ0[3] > Σ0[2]^2 || error(
-        "TychoLegacyObs: σ² − ϖ_G² Q is not positive definite (ϖ_G = $ϖG); check `plx_gaia`.")
+        "TychoLegacyObs: Tycho-2 $tyc: σ² + frame_var − plx_gaia² Q is not positive definite (plx_gaia = $ϖG).")
 
     y = (-g(:frame_dra), -g(:frame_ddec))
-    origin = (g(:ra_obs), g(:dec_obs))
+    origin = (ra_obs, dec_obs)
     basis = _dr4_tangent_basis(origin...)
-    mjd_ra, mjd_dec = _tycleg_jyear2mjd(ep_ra), _tycleg_jyear2mjd(ep_dec)
-    table = Table(; quantity=[:ra, :dec], value=collect(y), σ=sqrt.(diag(C)),
-        epoch=[mjd_ra, mjd_dec])
+    tmjd = hipparcos_catalog_epoch_mjd .+ ty .* julian_year
+    table = Table(; quantity=[:ra, :dec], value=collect(y), σ=sqrt.([C[1], C[3]]),
+        epoch=[_tycleg_jyear2mjd(E[1, 1]), _tycleg_jyear2mjd(E[2, 2])])
 
-    pflag = hasproperty(row, :pos_flag) && !ismissing(row.pos_flag) ?
-        strip(string(row.pos_flag)) == "P" : false
-    flags = hasproperty(row, :flags) && !ismissing(row.flags) ? Int(row.flags) : 0
-    tyc = hasproperty(row, :tyc) ? string(row.tyc) : ""
+    pflag = _tycleg_str(row, :pos_flag) == "P"
 
     if isnothing(variables)
         variables = (Priors(), Derived())
@@ -219,11 +394,11 @@ function TychoLegacyObs(row;
     blendspecs = map(refspec, Tuple(blends))
     refspec_ = refspec(ref)
     return TychoLegacyObs{typeof(table),typeof(targetspec),typeof(blendspecs),
-        typeof(refspec_),band,typeof(C)}(
-        table, priors, derived, y, C, Σinv, lognorm, Σ0, Q, leak, offs,
-        leak_variance === :model, origin, basis, mjd_ra, mjd_dec, ϖG, pflag,
+        typeof(refspec_),band}(
+        table, priors, derived, y, Σ0, _TYCSCAN_QB, plx_removed, tmjd, W, E, b, cst,
+        origin, basis, g(:epoch_ra), g(:epoch_dec), ϖG, pflag,
         blend_response === :photocentre, String(name), targetspec, blendspecs,
-        refspec_, tyc, flags)
+        refspec_, String(tyc), flags, String(source))
 end
 
 function check_siblings(obs::TychoLegacyObs, @nospecialize(all_obs), ctx)
@@ -291,7 +466,8 @@ end
 """
     _tycleg_model(obs, ctx, T) -> NTuple{2}
 
-The modelled datum (α* at `epoch_ra`, δ at `epoch_dec`) [mas].
+The modelled datum `Σ_k W_k [x(t_k) + ϖ P_k] + const` (α*, δ) [mas]; the
+parallax part is summed as `ϖ b` (`b = Σ_k W_k P_k`).
 """
 function _tycleg_model(obs::TychoLegacyObs{<:Any,<:Any,<:Any,<:Any,Band},
                        ctx::ObsContext, ::Type{T}) where {Band,T}
@@ -307,26 +483,24 @@ function _tycleg_model(obs::TychoLegacyObs{<:Any,<:Any,<:Any,<:Any,Band},
     static = _g23h_static_source(reference, targetref) && !any(active)
     ϖ = T(ctx.θ_system.plx)
 
-    sra = solutionat(ctx, 1)
-    sdec = solutionat(ctx, 2)
-    xa, ya = static ? (zero(T), zero(T)) :
-        _tycleg_offset(obs, sra, targetref, reference, blends, f, active, T)
-    xd, yd = static ? (zero(T), zero(T)) :
-        _tycleg_offset(obs, sdec, targetref, reference, blends, f, active, T)
-    ξ, _ = _dr4_project(_tycleg_pos(sra), xa, ya, obs.basis)
-    _, η = _dr4_project(_tycleg_pos(sdec), xd, yd, obs.basis)
-    return (ξ + ϖ * obs.leak[1] + obs.leak_offset[1],
-            η + ϖ * obs.leak[2] + obs.leak_offset[2])
+    mα = zero(T)
+    mδ = zero(T)
+    @inbounds for k in eachindex(obs.W)
+        sol = solutionat(ctx, k)
+        x, y = static ? (zero(T), zero(T)) :
+            _tycleg_offset(obs, sol, targetref, reference, blends, f, active, T)
+        ξ, η = _dr4_project(_tycleg_pos(sol), x, y, obs.basis)
+        Wk = obs.W[k]
+        mα += Wk[1, 1] * ξ + Wk[1, 2] * η
+        mδ += Wk[2, 1] * ξ + Wk[2, 2] * η
+    end
+    return (mα + ϖ * obs.b[1] + obs.cst[1], mδ + ϖ * obs.b[2] + obs.cst[2])
 end
 
 # (aa, ad, dd) of Σ at parallax ϖ.
 @inline function _tycleg_cov(obs::TychoLegacyObs, ϖ)
-    if obs.model_leak_var
-        ϖ2 = ϖ * ϖ
-        return (obs.Σ0[1] + ϖ2 * obs.Q[1], obs.Σ0[2] + ϖ2 * obs.Q[2], obs.Σ0[3] + ϖ2 * obs.Q[3])
-    else
-        return (one(ϖ) * obs.Σ[1, 1], one(ϖ) * obs.Σ[1, 2], one(ϖ) * obs.Σ[2, 2])
-    end
+    q = (ϖ - obs.plx_removed)^2
+    return (obs.Σ0[1] + q * obs.Q_b[1], obs.Σ0[2] + q * obs.Q_b[2], obs.Σ0[3] + q * obs.Q_b[3])
 end
 
 """
@@ -356,8 +530,8 @@ function ln_like(obs::TychoLegacyObs, ctx::ObsContext)
     return isnan(ll) ? convert(T, -Inf) : ll
 end
 
-function generate_from_params(obs::TychoLegacyObs{TT,TA,TB,TR,Band,TΣ},
-                              ctx::ObsContext; add_noise) where {TT,TA,TB,TR,Band,TΣ}
+function generate_from_params(obs::TychoLegacyObs{TT,TA,TB,TR,Band},
+                              ctx::ObsContext; add_noise) where {TT,TA,TB,TR,Band}
     s = simulate(obs, ctx)
     m = Float64.(s.model)
     if add_noise
@@ -365,11 +539,11 @@ function generate_from_params(obs::TychoLegacyObs{TT,TA,TB,TR,Band,TΣ},
     end
     y = (m[1], m[2])
     table = Table(obs.table; value=collect(y))
-    return TychoLegacyObs{typeof(table),TA,TB,TR,Band,TΣ}(
-        table, obs.priors, obs.derived, y, obs.Σ, obs.Σinv, obs.lognorm, obs.Σ0,
-        obs.Q, obs.leak, obs.leak_offset, obs.model_leak_var, obs.origin, obs.basis,
-        obs.epoch_ra, obs.epoch_dec, obs.plx_gaia, obs.photo_flag, obs.photocentre,
-        obs.name, obs.target, obs.blends, obs.ref, obs.tyc, obs.flags)
+    return TychoLegacyObs{typeof(table),TA,TB,TR,Band}(
+        table, obs.priors, obs.derived, y, obs.Σ0, obs.Q_b, obs.plx_removed, obs.t,
+        obs.W, obs.E, obs.b, obs.cst, obs.origin, obs.basis, obs.epoch_ra,
+        obs.epoch_dec, obs.plx_gaia, obs.photo_flag, obs.photocentre, obs.name,
+        obs.target, obs.blends, obs.ref, obs.tyc, obs.flags, obs.design_source)
 end
 
 # Tycho-2 is catalog-convention data (the same light-time-free standard
@@ -377,20 +551,24 @@ end
 reduced_lighttime_free(::Type{<:TychoLegacyObs}) = true
 
 """
-    legacy_early_epoch_obs(hiprow, tycho_rows=nothing; target, kwargs...)
+    legacy_early_epoch_obs(hiprow, tycho_rows=nothing; target, design=nothing,
+                           transits=nothing, kwargs...)
 
 The early-epoch observation the Legacy catalogue recommends for one star,
-from its `hipparcos.parquet` row's `early_epoch_use` (dr4/v0.3):
+from its `hipparcos.parquet` row's `early_epoch_use` (dr4/v0.3 and later):
 
   * `"hipparcos"` → [`HipparcosLegacyObs`](@ref)`(hiprow; target, kwargs...)`;
-  * `"tycho2"`    → [`TychoLegacyObs`](@ref) on the `tycho2.parquet` row whose
-    `tyc == hiprow.tyc_recommended`. `tycho_rows` is that row itself, or any
-    iterable of rows to search;
+  * `"tycho2"`    → [`TychoLegacyObs`](@ref)`(row; design, transits, target,
+    kwargs...)` on the `tycho2.parquet` row whose `tyc ==
+    hiprow.tyc_recommended`. `tycho_rows` is that row itself, or any iterable
+    of rows to search; `design` and `transits` are its scan design (see
+    [`TychoLegacyObs`](@ref)) and are required on this branch only;
   * `"none"`      → `nothing`.
 
 `kwargs` are passed to the chosen constructor (so pass only those it takes).
 """
-function legacy_early_epoch_obs(hiprow, tycho_rows=nothing; target, kwargs...)
+function legacy_early_epoch_obs(hiprow, tycho_rows=nothing; target,
+                                design=nothing, transits=nothing, kwargs...)
     use = strip(string(getproperty(hiprow, :early_epoch_use)))
     if use == "hipparcos"
         return HipparcosLegacyObs(hiprow; target, kwargs...)
@@ -407,7 +585,9 @@ function legacy_early_epoch_obs(hiprow, tycho_rows=nothing; target, kwargs...)
         end
         strip(string(tr.tyc)) == want || error(
             "legacy_early_epoch_obs: given Tycho-2 row $(tr.tyc), but HIP $(hiprow.hip) recommends $want.")
-        return TychoLegacyObs(tr; target, kwargs...)
+        (isnothing(design) || isnothing(transits)) && error(
+            "legacy_early_epoch_obs: HIP $(hiprow.hip) uses Tycho-2 $want; pass its scan design (`design`, `transits`).")
+        return TychoLegacyObs(tr; design, transits, target, kwargs...)
     elseif use == "none"
         return nothing
     else

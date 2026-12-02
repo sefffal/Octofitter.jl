@@ -57,6 +57,7 @@ HGCAObs
 HipparcosIADObs
 HipparcosLegacyObs
 TychoLegacyObs
+tycho_scan_passes
 legacy_early_epoch_obs
 hipparcos_operator
 FGSEpochAstromObs
