@@ -84,8 +84,10 @@ its differential parallax `plx − REFSOL.plx` is defined at that epoch.
 `GaiaDR4AstromObs` and `HipparcosLegacyObs` accept any `ref_epoch`. So in a
 joint fit set `ref_epoch = J2016.0` (not DR4's own reference epoch); priors
 built from DR4 catalogue values must then be propagated to J2016.0 (or kept
-wide enough that it does not matter). When the FGS products are re-anchored on
-DR4 rows, REFSOL's epoch becomes DR4's and this goes away.
+wide enough that it does not matter). The REFSOL epoch is read from the product (REFSOL `EPOCH_JYEAR`), never assumed
+(tested: `test/v2/fgs.jl`). Once the products are re-anchored on DR4 rows
+(REFSOL at J2017.5 = MJD 57936.375), set `ref_epoch = $(fgs.ref_epoch_mjd)`
+as written in §1 and it equals DR4's own epoch.
 
 ## 4. HipparcosLegacyObs model (Recipe B, WRITEUP §11.4/§11.5)
 

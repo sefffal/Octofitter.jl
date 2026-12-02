@@ -60,3 +60,40 @@ end
             repr(v))
     end
 end
+
+# DR4-anchored products put REFSOL at the DR4 epoch (J2017.5). Nothing may
+# assume J2016.0: rewrite a product's REFSOL EPOCH_JYEAR and check the epoch
+# that `ref_epoch` must match follows the file.
+@testset "FGSEpochAstromObs: REFSOL epoch is read from the file" begin
+    src = joinpath(FGS_PRODUCT_DIR, FGS_PRODUCTS[1])
+    if !isfile(src)
+        @info "skipping REFSOL-epoch test: $src not found"
+    else
+        CF = Octofitter.FITSIO.CFITSIO
+        path = joinpath(mktempdir(), "refsol_2017p5.fits")
+        cp(src, path)
+        f = Octofitter.FITSIO.FITS(path, "r+")
+        h = f["REFSOL"]
+        CF.fits_movabs_hdu(f.fitsfile, h.ext)
+        CF.fits_write_col(f.fitsfile, CF.fits_get_colnum(f.fitsfile, "EPOCH_JYEAR"), 1, 1, [2017.5])
+        close(f)
+        obs, model = fgs_fixed_model(path)           # ref_epoch = obs.ref_epoch_mjd
+        @test obs.refsol.epoch_jyear == 2017.5
+        @test obs.ref_epoch_mjd ≈ 57936.375          # J2017.5 TDB
+        @test isfinite(model.ℓπcallback(model.link(zeros(model.D))))
+        # A system still at J2016.0 is refused against this product.
+        A = Octofitter.Body(name="A", variables=@variables begin mass = 1.0 end)
+        obs2 = FGSEpochAstromObs(path; host=A, name="FGS")
+        rs = obs2.refsol
+        sys = Octofitter.System(name="fgs16", bodies=[A], observations=[obs2],
+            variables=(@variables begin
+                ref_epoch = 57388.5
+                ra = $(rs.ra); dec = $(rs.dec); plx = $(rs.parallax)
+                pmra = $(rs.pmra); pmdec = $(rs.pmdec); rv = $(rs.rv_kms * 1e3)
+            end))
+        @test_throws ErrorException begin
+            m16 = Octofitter.LogDensityModel(sys; verbosity=0)
+            m16.ℓπcallback(m16.link(zeros(m16.D)))
+        end
+    end
+end
