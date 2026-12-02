@@ -46,7 +46,7 @@ RuntimeGeneratedFunctions.init(@__MODULE__)
 
 using Bumper
 
-# Masses are in solar masses throughout: PlanetOrbits v2 dropped the
+# Masses are in solar masses throughout: PlanetOrbits v1 dropped the
 # per-planet `M` bookkeeping, so there is one mass unit and `msun`, `mjup`,
 # `mearth` (re-exported above) are plain multiplicative constants —
 # `mass = 5.3mjup`.
@@ -135,6 +135,9 @@ include("sbc.jl")
 include("completeness.jl")
 include("io.jl")
 include("io-orbitize.jl")
+# Needs `_query_gaia_dr3`/`_gaia_cache_path` (gaia-utils.jl), `result2mcmcchain`
+# (chains.jl) and `initialize!` (initialization.jl).
+include("nss.jl")
 include("sonora.jl")
 include("BHAC.jl")
 include("deprecations.jl")

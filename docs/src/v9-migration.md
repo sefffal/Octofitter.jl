@@ -1,6 +1,7 @@
 # [Migrating to Octofitter v9](@id v9-migration)
 
-Octofitter v9 is built on PlanetOrbits v2. The change is not cosmetic: a model
+Octofitter v9 is built on PlanetOrbits v1, the redesigned successor to the
+PlanetOrbits 0.x line. The change is not cosmetic: a model
 is now a **flat list of bodies plus a flat list of observations**, and the
 orbital physics lives entirely in PlanetOrbits. This page is the map from the
 old surface to the new one, and the reasoning where it is not obvious.
@@ -92,7 +93,7 @@ likelihoods is gone.
 | `τ ~ UniformCircular(1.0)` | `tp`, `M0`+`epoch`, or `θ`+`epoch` |
 | `Planet(…, observations=[astrom])` | `System(…, observations=[astrom])` with `target=`/`ref=` |
 | `fluxratio` / `flux` on the observation | `flux` / `flux_<band>` on the body |
-| `G23HObs(gaia_id=…)` | `G23HObs(gaia_id=…, host=A, companions=(b, c))` |
+| `G23HObs(gaia_id=…)` | `G23HObs(gaia_id=…, target=A, blends=(b, c))` |
 | `construct_elements(chain, :b, i)` | `construct_system(model, chain, i)` |
 | `θ_at_epoch_to_tperi(θ, ep; …)` | *(removed)* — declare `θ` and `epoch` as elements |
 | chain column `b_a` | chain column `b_a` (unchanged) |
@@ -304,31 +305,38 @@ equivalent. Both are allocation-free.
 `G23HObs` is ported (`src/likelihoods/g23h.jl`). Four differences are
 user-visible.
 
-**Membership is declared.** The constructor takes `host=` and
-`companions=(…)`:
+**Membership is declared.** The constructor takes `target=` and `blends=(…)`:
 
 ```julia
-absastrom = G23HObs(; gaia_id=…, host=A, companions=(b, c, d), …)
+absastrom = G23HObs(; gaia_id=…, target=A, blends=(b, c, d), …)
 ```
 
-`companions=` fixes the order the flux-ratio vectors are indexed in — v8
-indexed them by position in `system.planets`, which was implicit and easy to
-get wrong. The names are validated against the system's bodies at model-build
-time.
+`target` is the body the catalog source is centred on; `blends` are the other
+bodies whose light falls into it, and their order fixes the order any
+flux-ratio vector is indexed in — v8 indexed by position in `system.planets`,
+which was implicit and easy to get wrong. The names are validated against the
+system's bodies at model-build time.
 
-**Flux ratios come from the bodies, with a per-draw override.** By default
-G23H reads each companion's `flux_G` (Gaia G) and `flux_Hp` (Hipparcos Hp)
-body variables, like every other v9 observation — give the host `flux_G = 1.0`
-and each companion its contrast ratio. A model that declares neither leaves the
-companions dark (ratio 0), which is the right answer for a dark companion but
-*is* a change from v8, where the vector was mandatory.
+`blends` is photometry, not dynamics. A body left out of it still moves the
+target; it just contributes no light. So `blends=()` is a **resolved** source —
+body `target` alone, with its full orbital motion — which is how you attach a
+resolved secondary's own Gaia entry to that secondary.
 
-The observation-level `fluxratio` / `fluxratio_hip` variables still exist as an
-override tier, and they are the only tier that can read deferred system
-variables — so a sampled resolved-flag latent can gate a companion out of the
-Gaia photocentre without the blending state round-tripping through a body's
-flux. When supplied they must be length-`length(companions)` containers; a bare
-scalar is accepted only when there is exactly one companion.
+**Flux ratios come from the bodies, with an override.** By default G23H reads
+each blend's `flux_G` (Gaia G) and `flux_Hp` (Hipparcos Hp) body variables,
+like every other v9 observation — give the target `flux_G = 1.0` and each
+blend its contrast ratio. A model that declares neither leaves the blends dark
+(ratio 0), which is the right answer for a dark companion but *is* a change
+from v8, where the vector was mandatory.
+
+Two overrides, both on the observation. A constant goes on the constructor —
+`G23HObs(…; target=B, blends=(:A,), fluxratio=0.0)` — and is *appended* to the
+default variables rather than replacing them. A ratio that varies per draw goes
+in an explicit `variables=` block under the same name; that is the only form
+that can read deferred system variables, so a sampled resolved-flag latent can
+gate a blend out of the Gaia photocentre without the blending state
+round-tripping through a body's flux. Either must be a length-`length(blends)`
+container; a bare scalar is accepted only when there is exactly one blend.
 
 **Multiple luminous companions give different numbers, on purpose.** v8
 normalized each companion's photocentre term by its own `(1 + f_k)` and
@@ -491,7 +499,7 @@ restricted to the six HGCA channels, with `ueva_mode=:none` and
 `include_rv=false`.
 
 ```julia
-pma = HGCAObs(; gaia_id=…, host=A, companions=(b,), ref=Barycentre)
+pma = HGCAObs(; gaia_id=…, target=A, blends=(b,), ref=Barycentre)
 pma isa G23HObs    # true
 ```
 
@@ -509,7 +517,7 @@ epochs.
 [`HipparcosIADObs`](@ref) is a standalone Hipparcos fit:
 
 ```julia
-hip = HipparcosIADObs(; hip_id=1475, host=A, companions=(b,), ref=Barycentre)
+hip = HipparcosIADObs(; hip_id=1475, target=A, blends=(b,), ref=Barycentre)
 ```
 
 By default `iad_Δplx = 0`, so the system's own `plx` sets the abscissa's
@@ -612,6 +620,10 @@ now covers RV data, not just astrometry.
   correlated astrometry was drawn from the wrong distribution *and* was fitted
   with a diagonal covariance. Simulated data, posterior-predictive checks, SBC
   and completeness on correlated astrometry all change.
+* **`ObsPriorONeil2019` now applies the paper's prior, ∝ |J|.** v8 added
+  `2log|J|`, i.e. a prior ∝ |J|². The factor of 2 came from a χ²-based reference
+  implementation (χ² = −2 ln L), where `−2log|J|` means `+log|J|` in the log
+  density. Any fit made with the v8 observable-based prior changes.
 * **`generate_from_params` on an `ObsPriorONeil2019` returns the wrapper**, not
   the bare inner likelihood. Unwrapping produced a different model — no Jacobian,
   and `obspri_<name>` renamed to `<name>` — so a chain fitted to the replicate
@@ -621,6 +633,13 @@ now covers RV data, not just astrometry.
   *value*, which picks the wrong slot when two variables draw the same number and
   cannot address one element of a vector-valued prior at all. Overrides also nest
   under `bodies=`; `planets=` raises an explicit error.
+* **The Gaia NSS helpers take `body=` instead of `planet_key=`.**
+  [`initialize_from_nss!`](@ref) and [`nss_to_starting_point`](@ref) name a
+  [`Body`](@ref) — either the node itself or its name — and the guess they return
+  nests under `bodies=`. Every conversion formula is unchanged, and
+  [`nss_to_model_chain`](@ref) now returns a two-body model (host `A`, companion
+  `b`) rather than a system-level `M` and one `Planet`, so its chain has an
+  `A_mass` column where v8 had `M`.
 * **`Octofitter.savehdf5` derives `tp` when the model did not sample it.** The
   recommended `θ` + `epoch` phase spelling produces no `b_tp` column, and `tp` is
   determined by the elements, so the export rebuilds it per draw rather than
@@ -650,19 +669,20 @@ unmodified so each port is a diff rather than a rewrite.
   and `pmaplot`'s proper-motion *vector* panels (μα⋆ against μδ with 1σ crosses);
   the same information is in the `pmra`/`pmdec` panels and their whitened residual
   strips.
-- **`gp_predict` for the AbstractGPs backend**, so GP cross-validation works with
-  the Celerite backend only (a pre-existing v8 hole, now a clear error).
-- **The Gaia NSS helpers** — `initialize_from_nss!`, `query_nss`,
-  `nss_to_starting_point` and `nss_to_model_chain`, for seeding a fit from a
-  published Non-Single Star solution. Parked in `src/legacy/nss.jl`. Convert an
-  NSS solution to orbital elements yourself and pass them to [`initialize!`](@ref)
-  or `startingpoints!` in the meantime.
+Gaussian-process prediction is **not** on that list: `Octofitter.gp_predict` is
+implemented for *both* backends — Celerite, and AbstractGPs through
+`AbstractGPs.posterior` and `mean_and_var` — so GP cross-validation and the
+correlated-noise curves and bands [`rvplot`](@ref) and [`octoplot`](@ref) draw
+work with either. v8 had neither: its cross-validation path errored for every
+non-Celerite GP, and its plots reached for a `Main.AbstractGPs` binding and
+silently drew nothing when the user had not imported it.
 
-Plotting in general is **not** on that list: `ext/OctofitterMakieExt.jl` is the
+Plotting in general is **not** on that list either: `ext/OctofitterMakieExt.jl` is the
 new v9 plotting layer, built on the backend-agnostic API in
 `src/plotting-api.jl` ([`octoplot`](@ref), [`PosteriorSeries`](@ref),
 [`ObservableQuery`](@ref), [`plotchannels`](@ref)/`Octofitter.residuals`,
 [`timeseriespanel!`](@ref), [`skypanel!`](@ref)), and [`octocorner`](@ref) works.
 
-Until PlanetOrbits v2 is registered, Octofitter declares no `[compat]` bound
-on it and both packages must be `Pkg.develop`ed together.
+Octofitter declares `PlanetOrbits = "1"` in its `[compat]`, and both are
+registered — `pkg> add Octofitter` in a fresh environment gets the matched
+pair (see [Installation](@ref install)).

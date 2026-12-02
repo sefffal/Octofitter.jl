@@ -23,7 +23,7 @@ using Octofitter: PosteriorSeries, ObservableQuery, PlotChannel, OctoPlotResult,
     plotchannels, obscontext, modelcurves, default_sky_queries, default_queries,
     plottable_observations, likelihoodname, refspecs, defaultpanels,
     rowsignal, evalsignal, foldablerows, foldephemeris, foldphase, phasebinmeans,
-    sharepanel, datacalibration, noisemodel, predictedchannels,
+    sharepanel, datacalibration, noisemodel, noisecurves, predictedchannels,
     _query, _querystr, _refstr, _solvekw, _isprior, _calibration,
     _requestedobservables
 using PlanetOrbits
@@ -664,11 +664,27 @@ The default whitens whenever more than one draw is shown, and `whiten=false`
 with several draws is an error rather than a plot — see the `Octofitter` issue
 text in `_whitenmode`.
 
-Where an observation has a correlated-noise model ([`noisemodel`](@ref)), its
-prediction is subtracted from the residuals and added into `σ_eff`, and — for
-a **single** draw — drawn as a band around the model curve. `gpband=nothing`
-follows the draw count; `gpband=true` forces the band on for many draws too,
-which puts each draw's plain orbit curve and its GP-added twin on one axis.
+## Correlated noise
+
+Where an observation has one ([`noisemodel`](@ref)), its prediction always
+comes off the residuals and goes into `σ_eff` — that is what makes the strip
+and the histogram mean anything for a fit whose noise is not white. On the
+main axis it appears one of two ways, by draw count:
+
+  - **`gpcurve`** (the default for **many** draws) folds it into the curves:
+    each draw's curve is its own orbit plus its own conditioned GP mean
+    ([`noisecurves`](@ref)), so the ensemble is one complete model per draw and
+    its spread is the uncertainty. No band — 250 of them would be an envelope
+    belonging to no draw.
+  - **`gpband`** (the default for a **single** draw) keeps the orbit curve and
+    adds its GP-added twin with a ±σ band between them: the picture of what
+    the activity model absorbed, which is [`rvplot`](@ref)'s figure.
+
+Either can be forced on or off. With both on, the band is drawn around the
+curve rather than beside a second copy of it. A shared-panel (`:data`) family
+can only carry a curve's worth of activity when one observation is drawing on
+it; with several, each gets a band instead. An observation whose GP cannot be
+predicted for some draw falls back — for that panel — to the orbit alone.
 
 ## Marks
 
@@ -684,7 +700,8 @@ function Octofitter.timeseriespanel!(gp, series::PosteriorSeries, entries;
                                      top_time_axis=true, bottom_time_axis=true,
                                      show_hist=true, ndraws=nothing, whiten=nothing,
                                      calibrate::Symbol=:auto, show_legend=nothing,
-                                     gpband=nothing, boxwidth=nothing, datastyle=nothing,
+                                     gpband=nothing, gpcurve=nothing,
+                                     boxwidth=nothing, datastyle=nothing,
                                      side_w=SIDE_W, colgap=COLGAP, hist_aspect=nothing,
                                      curvecolor=nothing, linewidth=nothing)
     gs = _layout(gp)
@@ -708,13 +725,23 @@ function Octofitter.timeseriespanel!(gp, series::PosteriorSeries, entries;
     curvecolor = something(curvecolor, _querycolor(series.model.system, ch1.query))
     linewidth = something(linewidth, nshow == 1 ? 1.3 : 0.4)
     show_legend = something(show_legend, true)
-    # The correlated-noise band, by default, only where it can be read. One
-    # draw gets a band and the curve it belongs to, which is the picture of
-    # what the GP absorbed. Many draws put the same panel's plain orbit curves
-    # *and* their GP-added twins on one axis — twice the ink for a band whose
-    # envelope no longer means anything, because it is a different draw's
-    # activity model everywhere you look.
+    # Two ways to put a correlated-noise model on a panel, and the draw count
+    # picks between them.
+    #
+    # One draw can afford both: the plain orbit curve *and* its GP-added twin
+    # with a ±σ band between them, which is the picture of what the activity
+    # model absorbed. Many draws cannot, and this is settled rather than
+    # arguable — v8 drew a band per draw and the figure is unreadable: 250
+    # envelopes, each a different draw's activity model, over 250 pairs of
+    # curves. What many draws *can* do is carry
+    # the activity in the curves themselves: each draw's curve becomes its own
+    # orbit plus its own conditioned GP mean, so the ensemble is 250 complete
+    # models rather than 250 Keplerians over residuals that are visibly not
+    # white. That needs no new statistical object — a conditioned GP is part of
+    # the draw it was conditioned on — and no band, because the spread between
+    # the curves is where a many-draw figure keeps its uncertainty.
     gpband = something(gpband, nshow == 1)
+    gpcurve = something(gpcurve, nshow > 1)
     single = ndata == 1
 
     conv() = PlanetOrbits.MJDConversion()
@@ -745,22 +772,52 @@ function Octofitter.timeseriespanel!(gp, series::PosteriorSeries, entries;
     end
 
     # Posterior model curves. In `:model` mode the curve belongs to an
-    # instrument — it carries that instrument's zero point and trend — so
-    # there is one family per entry; in `:data` mode one family serves them
-    # all, because the data have been moved onto it instead.
+    # instrument — it carries that instrument's zero point, trend and (under
+    # `gpcurve`) activity model — so there is one family per entry; in `:data`
+    # mode one family serves them all, because the data have been moved onto
+    # it instead.
     q = ch1.query
     curves = q === nothing ? nothing : modelcurves(series, q)
-    families = if q === nothing
-        Tuple{Any,PlotChannel,Any}[]
-    elseif calibrate === :data || !hasdata
-        Tuple{Any,PlotChannel,Any}[(nothing, ch1, curvecolor)]
-    else
-        [(obs, ch, single ? curvecolor : _instcolor(j))
-         for (j, (obs, ch)) in enumerate(entries)]
+
+    # Each entry's noise model over the whole grid, per draw — computed once
+    # here and shared by the curves and the bands, since both want the same
+    # draw's conditioning. On the *whole* grid, not the data baseline: a
+    # stationary kernel's conditional mean decays back to the orbit off the
+    # ends of its own data, whereas a curve cut at the last measurement would
+    # jump by that measurement's residual. (The band still stops there — its
+    # width is the one that balloons.)
+    noise = Dict{Int,Any}()
+    if (gpcurve || gpband) && curves !== nothing
+        for (j, (obs, _)) in enumerate(entries)
+            obs === nothing && continue
+            nc = noisecurves(series, obs, series.ts; ndraws=nshow)
+            nc === nothing || (noise[j] = nc)
+        end
     end
 
+    # The fourth element is which entry's noise model this family carries, or
+    # 0 for none. In `:data` mode there is one family for the whole panel, so
+    # it can only take an activity model when exactly one observation is
+    # drawing on it — with several, no single one belongs on a shared curve,
+    # and they get bands (`gpband`) instead.
+    families = if q === nothing
+        Tuple{Any,PlotChannel,Any,Int}[]
+    elseif calibrate === :data || !hasdata
+        jj = findall(e -> e[1] !== nothing, entries)
+        Tuple{Any,PlotChannel,Any,Int}[(nothing, ch1, curvecolor,
+            length(jj) == 1 ? jj[1] : 0)]
+    else
+        [(obs, ch, single ? curvecolor : _instcolor(j), j)
+         for (j, (obs, ch)) in enumerate(entries)]
+    end
+    # The entries whose activity is already in a curve, so the band below does
+    # not draw the same line a second time.
+    incurve = Set{Int}(j for (_, _, _, j) in families
+                       if gpcurve && j != 0 && haskey(noise, j))
+
     anywrapped = false
-    for (obs, ch, color) in families
+    for (obs, ch, color, j) in families
+        nc = j in incurve ? noise[j] : nothing
         xs = Float64[]; ys = Float64[]
         sizehint!(xs, (length(series.ts) + 1) * nshow)
         sizehint!(ys, (length(series.ts) + 1) * nshow)
@@ -770,6 +827,8 @@ function Octofitter.timeseriespanel!(gp, series::PosteriorSeries, entries;
                 cal = datacalibration(obs, ch, obscontext(series, obs; draw=d), series.ts)
                 cal === nothing || (v = v .+ cal)
             end
+            # This draw's own activity, on this draw's own orbit.
+            nc === nothing || (v = v .+ nc[d].mean)
             v = v .* ch1.scale
             if ch1.wrap !== nothing
                 xw, yw, wrapped = _wrap_series(series.ts, v, ch1.wrap)
@@ -790,7 +849,8 @@ function Octofitter.timeseriespanel!(gp, series::PosteriorSeries, entries;
     # the fit.
     if gpband && curves !== nothing
         for (j, (obs, ch)) in enumerate(entries)
-            obs === nothing && continue
+            nc = get(noise, j, nothing)
+            nc === nothing && continue   # no noise model, or none predictable
             ep = Octofitter.epochs(obs)
             isempty(ep) && continue
             t0, t1 = extrema(ep)
@@ -800,19 +860,20 @@ function Octofitter.timeseriespanel!(gp, series::PosteriorSeries, entries;
             color = single ? curvecolor : _instcolor(j)
             α = min(0.35, 3.5 / max(nshow, 1))
             for d in 1:nshow
-                ctx = obscontext(series, obs; draw=d)
-                nm = noisemodel(obs, ctx, tsub)
-                nm === nothing && break     # this observation has no noise model
                 base = curves[d][m]
                 if calibrate === :model
-                    cal = datacalibration(obs, ch, ctx, tsub)
+                    cal = datacalibration(obs, ch, obscontext(series, obs; draw=d), tsub)
                     cal === nothing || (base = base .+ cal)
                 end
-                mid = (base .+ nm.mean) .* ch1.scale
-                sd = sqrt.(nm.var) .* ch1.scale
+                mid = (base .+ nc[d].mean[m]) .* ch1.scale
+                sd = sqrt.(nc[d].var[m]) .* ch1.scale
                 b = Makie.band!(ax, tsub, mid .- sd, mid .+ sd; color=(color, α))
                 Makie.translate!(b, 0, 0, -10)     # behind the data
-                Makie.lines!(ax, tsub, mid; color=(color, _alpha(nshow)), linewidth)
+                # The line down the middle of the band is orbit + activity,
+                # which is exactly the curve `gpcurve` has already drawn where
+                # it is on. Drawn here only when it has not been.
+                j in incurve ||
+                    Makie.lines!(ax, tsub, mid; color=(color, _alpha(nshow)), linewidth)
             end
         end
     end
@@ -1291,7 +1352,8 @@ end
 
 """
     octoplot(model, chain; N=250, seed=0, show_sky=nothing, show_phase=nothing,
-             whiten=nothing, channels=nothing, gpband=nothing, boxwidth=nothing,
+             whiten=nothing, channels=nothing, gpband=nothing, gpcurve=nothing,
+             boxwidth=nothing,
              tmin=nothing, tmax=nothing, ts=nothing,
              curvecolor=nothing, datastyle=nothing,
              fname=nothing, figscale=1, ndraws=nothing)
@@ -1340,11 +1402,14 @@ as well, so a whitened strip over many draws draws the *distribution* per
 point as a boxplot rather than a single mark; `boxwidth=` sets the box width
 in x units when the automatic choice is wrong for a dataset.
 
-**Correlated-noise bands** ([`noisemodel`](@ref)) are drawn only when a single
-draw is shown: 250 draws of "orbit" and 250 of "orbit + activity" on one axis
-is twice the ink for an envelope that is a different draw's activity model at
-every epoch. `gpband=true` overrides that; `rvplot` is the single-draw figure
-where the band is the point.
+**Correlated noise** ([`noisemodel`](@ref)) is in the curves: each draw's curve
+is its own orbit plus the Gaussian process conditioned on **that draw's own**
+residuals, so a many-draw panel shows 250 complete models rather than 250
+Keplerians over residuals the fit does not claim are white. There is no band —
+250 of them would be an envelope belonging to no draw, and the spread between
+the curves is where the uncertainty already is. With one draw it is the other
+way round (`gpband`): the orbit curve, its GP-added twin, and a ±σ band between
+them, which is `rvplot`'s figure. `gpcurve=`/`gpband=` force either.
 
 `channels=` restricts the figure: an observable function (`channels=radvel`),
 a channel or observable name as a `Symbol`, or a collection of either.
@@ -1370,7 +1435,7 @@ end
 function Octofitter.octoplot(series::PosteriorSeries;
                              show_sky=nothing, show_phase=nothing, whiten=nothing,
                              channels=nothing, figure=nothing, legend=true,
-                             gpband=nothing, boxwidth=nothing,
+                             gpband=nothing, gpcurve=nothing, boxwidth=nothing,
                              curvecolor=nothing, datastyle=nothing,
                              fname=nothing, figscale=1.0, ndraws=nothing)
     sys = series.model.system
@@ -1457,7 +1522,7 @@ function Octofitter.octoplot(series::PosteriorSeries;
         push!(legendseen, insts)
         axs = Octofitter.timeseriespanel!(fig[row, 1], series, entries;
             top_time_axis=(i == 1), bottom_time_axis=(i == npanels), ndraws, whiten,
-            gpband, boxwidth, show_legend=showleg, datastyle,
+            gpband, gpcurve, boxwidth, show_legend=showleg, datastyle,
             curvecolor=_panelcolor(curvecolor, _curvebody(sys, entries[1][2].query)))
         push!(axpairs, nm => axs)
         push!(timeaxes, axs.main)
@@ -1734,6 +1799,18 @@ _hasgp(obs) = let o = Octofitter.plotobs(obs)
     hasproperty(o, :gaussian_process) && o.gaussian_process !== nothing
 end
 
+# What the legend may claim: not "a GP was fitted" but "this draw's GP is on
+# the figure". `noisemodel` declines a backend it cannot predict with, and a
+# legend promising an activity model the panels never drew — and a jitter bar
+# that never grew — is the kind of quiet wrongness a reader has no way to
+# catch. Asked at one epoch, so it costs the conditioning and nothing more.
+function _gpdrawn(series, obs)
+    _hasgp(obs) || return false
+    ep = Octofitter.epochs(obs)
+    isempty(ep) && return false
+    return noisemodel(obs, obscontext(series, obs), Float64[first(ep)]) !== nothing
+end
+
 # v8 `rvpostplot`'s marks: small filled points, hairline strokes, and the
 # measurement bar in the instrument's own colour inside the grey
 # jitter-inflated one. See `DATASTYLE` for why this figure needs its own.
@@ -1766,7 +1843,7 @@ function Octofitter.rvplot(series::PosteriorSeries;
         "(`octoplot` draws whatever it does have.)")
 
     allobs = [obs for (_, entries) in groups for (obs, _) in entries]
-    anygp = any(_hasgp, allobs)
+    anygp = any(o -> _gpdrawn(series, o), allobs)
     absframe = series.sys_map.frame isa PlanetOrbits.AbsoluteFrame
     show_perspective &= absframe
 
@@ -2112,9 +2189,70 @@ function _onedraw(model, chain, sample_idx)
     return PosteriorSeries(model, chain; ii=[i]), i
 end
 
+# The source's sky direction, which the parallax factors are projected onto.
+# Explicit `ra`/`dec` win, then a published DR3 solution, then the system's own
+# absolute-frame variables. `nothing` means the model simply does not say —
+# `skytrackplot` cannot draw at all without it and errors, while for
+# `gaiastarplot` it costs only a decoration, so that one skips quietly.
+function _skydirection(θ; ra=nothing, dec=nothing, gaia_id=nothing)
+    if ra !== nothing && dec !== nothing
+        return (Float64(ra), Float64(dec))
+    elseif gaia_id !== nothing
+        cat = Octofitter.gaia_dr3_solution(; gaia_id)
+        return (Float64(cat.ra), Float64(cat.dec))
+    elseif hasproperty(θ, :ra) && hasproperty(θ, :dec)
+        return (Float64(θ.ra), Float64(θ.dec))
+    else
+        return nothing
+    end
+end
+
+# The parallax ellipse as a corner annotation, in the manner of the beam
+# ellipse on a radio map: it declares which way — and how anisotropically —
+# parallax pushes the source, so a reader can see at a glance whether a
+# posterior draw's wobble runs along the parallax direction or across it.
+#
+# Deliberately *not* to scale. Its size is a fixed fraction of the panel, so
+# it never competes with the reflex track for the eye and never depends on the
+# parallax being fitted. Shape and orientation are the whole content, and
+# those come from `Octofitter.parallax_ellipse`, which is exact for a circular
+# Earth orbit and — unlike the ephemeris — needs no data dependency.
+#
+# `xs`/`ys` are the panel's data in data coordinates; the ellipse is placed
+# just *outside* their bounding box, in the lower corner that is on the left
+# once `xreversed` is accounted for, so it can never land on top of a datum.
+# Autolimits then take it in and Makie's own padding brings it inside the
+# frame. A caller who fixes the limits by hand may crop it; that is the price
+# of keeping this a plain data-space plot that links and reverses like the
+# rest of the panel.
+function _parallax_ellipse!(ax, α, δ, xs, ys; scale=0.16, color=(:grey30, 0.55))
+    e = Octofitter.parallax_ellipse(α, δ)
+    fx = [x for x in xs if isfinite(x)]
+    fy = [y for y in ys if isfinite(y)]
+    (isempty(fx) || isempty(fy)) && return nothing
+    xlo, xhi = extrema(fx)
+    ylo, yhi = extrema(fy)
+    # A DataAspect panel maps one data unit to one screen unit in *both*
+    # directions, so the ellipse must be scaled by a single number — scaling
+    # x and y separately would draw a shape that is not the parallax ellipse.
+    span = min(xhi - xlo, yhi - ylo)
+    span > 0 || (span = max(xhi - xlo, yhi - ylo))
+    span > 0 || return nothing
+    r = scale * span / 2
+    pad = 0.35 * r
+    # `xreversed` flips the screen sense of x, so "the left-hand corner" is the
+    # larger data x there and the smaller one otherwise.
+    cx = ax.xreversed[] ? xhi + pad + r : xlo - pad - r
+    cy = ylo - pad - r
+    pts = Makie.Point2f.(cx .+ r .* e.raoff, cy .+ r .* e.decoff)
+    return Makie.poly!(ax, pts; color=(:grey, 0.10),
+        strokecolor=color, strokewidth=1)
+end
+
 """
     gaiastarplot(model, chain, sample_idx=MAP; keplerian_mult=1, ntrack=200,
-                 fname=nothing, figure=(;), axis=(;))
+                 parallax_ellipse=true, ra=nothing, dec=nothing, gaia_id=nothing,
+                 ellipse_scale=0.16, fname=nothing, figure=(;), axis=(;))
 
 The source's reflex track in the Gaia frame for one draw, with each transit's
 along-scan residual re-projected into the sky plane along that transit's own
@@ -2130,6 +2268,13 @@ was.)
 `sample_idx` selects the draw — the maximum-posterior one by default, any row
 index otherwise. Comparing draws is the point of [`gaiastarplot!`](@ref),
 which draws into a cell of a figure you already have.
+
+A faint [`parallax_ellipse`](@ref) is annotated in the corner by default. It
+needs the source's sky direction, and most DR4 models do not declare one — they
+sample `plx` at the system level and keep position and proper motion in the
+observation's variables as offsets — so pass `ra=`/`dec=` in degrees (or
+`gaia_id=`) if you want it. See [`gaiastarplot!`](@ref) for what it is, and how
+to resize or drop it.
 """
 function Octofitter.gaiastarplot(model::Octofitter.LogDensityModel, chain::Chains,
                                  sample_idx=nothing;
@@ -2142,7 +2287,8 @@ end
 
 """
     gaiastarplot!(gp, model, chain, sample_idx=MAP; keplerian_mult=1,
-                  ntrack=200, axis=(;))
+                  ntrack=200, parallax_ellipse=true, ra=nothing, dec=nothing,
+                  gaia_id=nothing, ellipse_scale=0.16, axis=(;))
 
 [`gaiastarplot`](@ref) into `gp`: a grid cell (`fig[i, j]`), a whole figure or
 layout — one axis at `[1, 1]` — or an `Axis` the caller has already made and
@@ -2151,10 +2297,46 @@ styled. Returns the `Axis`.
 A grid of cells each showing a different `sample_idx` is the honest picture of
 an astrometric posterior: several quite different orbits, each passing through
 the same transits.
+
+## The parallax ellipse
+
+`parallax_ellipse=true` (the default) annotates the lower corner with the
+source's annual [`parallax_ellipse`](@ref), drawn faintly and in the same data
+coordinates as the track — so it reverses with `xreversed` and reads against
+the panel the way the track does. Comparing a draw's reflex loop against it
+answers the question the DR4 geometry keeps raising: is this wobble running
+along the direction parallax already pushes the source, or across it?
+
+It is **not to scale**. Its size is `ellipse_scale` × the panel, the way a
+radio map's beam ellipse is a fixed size; only its *shape and orientation*
+carry information. Set `ellipse_scale` to resize it, or
+`parallax_ellipse=false` to drop it.
+
+The ellipse needs the source's sky direction. It is taken from the system's
+own `ra`/`dec` frame variables when the model declares an absolute frame;
+otherwise pass `ra=`/`dec=` in degrees, or `gaia_id=`, which reads them from
+the published solution via [`gaia_dr3_solution`](@ref). **A model that
+declares none of these simply gets no ellipse** — this is a decoration that is
+on by default, so it must never turn a working call into an error. If you
+expected one and do not see one, that is why.
+
+Expect to pass it. A `GaiaDR4AstromObs` fit needs no absolute frame — the
+along-scan abscissae measure *offsets*, so the usual model samples `plx` as a
+system variable and leaves `ra_offset_mas`, `dec_offset_mas`, `pmra` and
+`pmdec` to the observation. Such a model carries no `ra`/`dec` for the ellipse
+to find. The auto-detected case is a model built with a full absolute frame
+(`plx, ra, dec, pmra, pmdec, rv, ref_epoch` as system variables), which is the
+less common shape here.
+
+Unlike [`skytrackplot`](@ref), this needs no ephemeris: the annotation is
+computed in closed form, so it does not pull in the DE440 data dependency.
 """
 function Octofitter.gaiastarplot!(gp, model::Octofitter.LogDensityModel, chain::Chains,
                                   sample_idx=nothing;
                                   keplerian_mult=1.0, ntrack::Integer=200,
+                                  parallax_ellipse::Bool=true, ra=nothing,
+                                  dec=nothing, gaia_id=nothing,
+                                  ellipse_scale::Real=0.16,
                                   axis=(;))
     sys = model.system
     obs = _theobs(sys, Octofitter.GaiaDR4AstromObs, "gaiastarplot")
@@ -2211,6 +2393,17 @@ function Octofitter.gaiastarplot!(gp, model::Octofitter.LogDensityModel, chain::
         color=WONG[2], strokecolor=:black, strokewidth=1.5, markersize=8)
     Makie.scatter!(ax, [0.0], [0.0];
         marker='★', markersize=20, color=:white, strokecolor=:black, strokewidth=1.5)
+
+    # Last, so it is placed against the full extent of everything above it —
+    # and so a model that cannot supply a sky direction has still had its
+    # whole panel drawn by the time the decoration is skipped.
+    if parallax_ellipse
+        # (The keyword shadows the exported `parallax_ellipse` function inside
+        # this body, which is why `_parallax_ellipse!` calls it qualified.)
+        dir = _skydirection(series.thetas[1]; ra, dec, gaia_id)
+        dir !== nothing && _parallax_ellipse!(ax, dir[1], dir[2],
+            vcat(tx, dx[u], [0.0]), vcat(ty, dy[u], [0.0]); scale=ellipse_scale)
+    end
     return ax
 end
 
@@ -2281,12 +2474,24 @@ end
 The source's whole path on the sky for one draw: parallactic loops, proper
 motion and the orbital wobble superimposed.
 
+The track is the likelihood's own model of the source, evaluated on a fine
+epoch grid (`Octofitter._dr4_sky_track`, which `GaiaDR4AstromObs` shares).
+Under an absolute frame that is the propagated frame — perspective
+acceleration included — with the orbital excursion composed on the sphere, in
+local-plane coordinates about the data's tangent point, at the source's
+epoch parallax. Under a parallax-only frame it is the observation's straight
+line plus the excursion, at the constant `plx`. Each transit is drawn at the
+modelled position displaced by its along-scan residual along the scan
+direction.
+
 The parallax ellipse has to be projected onto a sky direction. It is taken
 from the system's `ra`/`dec` frame variables when the model declares an
 absolute frame; otherwise pass `ra=`/`dec=` in degrees, or `gaia_id=`, which
 reads the published solution through `Octofitter.gaia_dr3_solution`. (v8 read
 it from `obs.gaia_sol`, which the v9 observation no longer carries — it models
-a sky path and does not need the catalog row.)
+a sky path and does not need the catalog row.) The parallax factors are
+computed from the Earth's ephemeris on the plotted grid, so the drawn ellipse
+is smooth; the likelihood uses the table's `parallax_factor_al`.
 
 Needs the Earth's position, i.e. the DE440 ephemeris data dependency.
 """
@@ -2304,20 +2509,13 @@ function Octofitter.skytrackplot(model::Octofitter.LogDensityModel, chain::Chain
     obsns = hasproperty(θ, :observations) ? θ.observations : (;)
     θ_obs = hasproperty(obsns, key) ? getproperty(obsns, key) : (;)
 
-    α, δ = if ra !== nothing && dec !== nothing
-        Float64(ra), Float64(dec)
-    elseif gaia_id !== nothing
-        cat = Octofitter.gaia_dr3_solution(; gaia_id)
-        Float64(cat.ra), Float64(cat.dec)
-    elseif hasproperty(θ, :ra) && hasproperty(θ, :dec)
-        Float64(θ.ra), Float64(θ.dec)
-    else
-        error("""
+    dir = _skydirection(θ; ra, dec, gaia_id)
+    dir === nothing && error("""
         skytrackplot needs the source's sky direction to project the parallax
         ellipse onto, and this model has no absolute frame to take it from.
         Pass `ra=`/`dec=` in degrees, or `gaia_id=` to read them from the
         published Gaia DR3 solution.""")
-    end
+    α, δ = dir
 
     epochs = collect(Float64, obs.table.epoch)
     tgrid = if ts !== nothing
@@ -2328,13 +2526,6 @@ function Octofitter.skytrackplot(model::Octofitter.LogDensityModel, chain::Chain
         collect(range(t0 - 0.05d, t1 + 0.05d, length=npoints))
     end
 
-    plx = Float64(θ.plx)
-    ref_epoch = hasproperty(θ_obs, :ref_epoch) ? Float64(θ_obs.ref_epoch) : 0.0
-    pmra_ = hasproperty(θ_obs, :pmra) ? Float64(θ_obs.pmra) : 0.0
-    pmdec_ = hasproperty(θ_obs, :pmdec) ? Float64(θ_obs.pmdec) : 0.0
-    ra0 = hasproperty(θ_obs, :ra_offset_mas) ? Float64(θ_obs.ra_offset_mas) : 0.0
-    dec0 = hasproperty(θ_obs, :dec_offset_mas) ? Float64(θ_obs.dec_offset_mas) : 0.0
-
     # Parallax factors in RA and Dec, from the Earth's barycentric position.
     # `sind`/`cosd` because α and δ are degrees — v1 applied the radian
     # versions here while the likelihood used the degree ones.
@@ -2343,24 +2534,24 @@ function Octofitter.skytrackplot(model::Octofitter.LogDensityModel, chain::Chain
         return (e.x * sind(α) - e.y * cosd(α),
             e.x * cosd(α) * sind(δ) + e.y * sind(α) * sind(δ) - e.z * cosd(δ))
     end
-    linear(t) = ((t - ref_epoch) / PlanetOrbits.year2day_julian)
-    q = ObservableQuery(PlanetOrbits.raoff, obs.target, obs.ref)
-    qd = ObservableQuery(PlanetOrbits.decoff, obs.target, obs.ref)
+    # The likelihood's reference-point model, on the plotting grid and at the
+    # data epochs alike — one function, so the drawn track and the residuals
+    # are about the same model (see `Octofitter._dr4_sky_track`).
+    track(sols, ts) = Octofitter._dr4_sky_track(Octofitter.plotobs(obs), posys, sols, ts,
+        θ, θ_obs; keplerian_mult)
 
     traj = orbitsolve(posys, tgrid; _solvekw(sys)...)
-    kx = keplerian_mult .* Octofitter.evalquery(q, posys, traj)
-    ky = keplerian_mult .* Octofitter.evalquery(qd, posys, traj)
+    trk = track([traj[i] for i in eachindex(tgrid)], tgrid)
     px = similar(tgrid); py = similar(tgrid)
     for (i, t) in enumerate(tgrid)
         fa, fd = pfactors(t)
-        px[i] = ra0 + pmra_ * linear(t) + plx * fa + kx[i]
-        py[i] = dec0 + pmdec_ * linear(t) + plx * fd + ky[i]
+        px[i] = trk.ξ[i] + trk.ϖ[i] * fa
+        py[i] = trk.η[i] + trk.ϖ[i] * fd
     end
 
     rows = series.data_maps[obs]
     dtraj = series.data_trajs[1]
-    dkx = keplerian_mult .* Octofitter.evalquery(q, posys, dtraj)[rows]
-    dky = keplerian_mult .* Octofitter.evalquery(qd, posys, dtraj)[rows]
+    dtrk = track([dtraj[j] for j in rows], epochs)
     r = Octofitter.residuals(obs, obscontext(series, obs; draw=1)).along_scan
     # Degrees in the table, radians in the precomputed projection — see
     # `GaiaDR4AstromObs`.
@@ -2369,8 +2560,8 @@ function Octofitter.skytrackplot(model::Octofitter.LogDensityModel, chain::Chain
     dx = similar(epochs); dy = similar(epochs)
     for (i, t) in enumerate(epochs)
         fa, fd = pfactors(t)
-        dx[i] = ra0 + pmra_ * linear(t) + plx * fa + dkx[i] + r.resid[i] * s[i]
-        dy[i] = dec0 + pmdec_ * linear(t) + plx * fd + dky[i] + r.resid[i] * c[i]
+        dx[i] = dtrk.ξ[i] + dtrk.ϖ[i] * fa + r.resid[i] * s[i]
+        dy[i] = dtrk.η[i] + dtrk.ϖ[i] * fd + r.resid[i] * c[i]
     end
 
     fig = Makie.Figure(; size=(700, 550), figure...)

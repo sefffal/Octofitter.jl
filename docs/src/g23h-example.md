@@ -11,7 +11,7 @@ This page provides a complete, production-ready script for fitting orbital model
 
 Before running this script, ensure you have installed the necessary packages:
 
-2. **Required packages**:
+2. **Required packages** — see [Installation](@ref install):
    ```julia
    using Pkg
    Pkg.add([
@@ -177,8 +177,8 @@ if !isnothing(args["hip"])
     sysname′ = "HIP$hip_id"
     absastrom = Octofitter.G23HObs(;
         hip_id=hip_id,
-        host=:A,
-        companions=Tuple(planet_names),
+        target=:A,
+        blends=Tuple(planet_names),
         ref=Barycentre,
         include_rv=use_gaia_rv,
     )
@@ -186,8 +186,8 @@ else
     gaia_id = args["gaia"]
     absastrom = Octofitter.G23HObs(;
         gaia_id=gaia_id,
-        host=:A,
-        companions=Tuple(planet_names),
+        target=:A,
+        blends=Tuple(planet_names),
         ref=Barycentre,
         include_rv=use_gaia_rv,
     )
@@ -370,7 +370,10 @@ function process_rv_data(d_filt, inst_names; sysname, use_gp, source_name="")
     # Create observations for each instrument
     observations = map(inst_names) do name
         dat = d_filt[d_filt.ins_name .== name, :]
-        dat.epoch .= dat.rjd
+        # Octofitter epochs are always MJD (JD - 2400000.5). DACE and its .rdb
+        # files give reduced Julian dates instead (rjd = JD - 2400000), so
+        # convert here, once, at input: MJD = rjd - 0.5.
+        dat.epoch .= dat.rjd .- 0.5
         dat.rv .= dat.rv
         dat.σ_rv .= dat.rv_err
         dat.rv .-= median(dat.rv)
@@ -432,6 +435,8 @@ for rdb_file in rdb_files
 
     # Create DataFrame from RDB data
     # Columns: rjd, vrad, svrad, s_mw, sig_s, ha, sig_ha, weight
+    # (rjd is a reduced Julian date, JD - 2400000, not MJD; `process_rv_data`
+    # converts it to MJD.)
     d = DataFrame(
         rjd = Float64.(d_raw[:, 1]),
         rv = Float64.(d_raw[:, 2]),      # vrad
@@ -761,7 +766,7 @@ julia script.jl --hip 12345 --host-mass 1.0 --obs-types "ra_hip,dec_hip,ra_hg,de
    ```julia
    absastrom = G23HObs(;
        gaia_id=gaia_id,
-       host=:A, companions=(:b,), ref=Barycentre,
+       target=:A, blends=(:b,), ref=Barycentre,
        freeze_epochs=true,  # Faster but approximate
    )
    ```

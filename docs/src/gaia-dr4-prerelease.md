@@ -226,8 +226,11 @@ forward into the observation's block.
     two are the same to well within the errors. For a wide one they are not, and a model
     that pins `plx` tightly to a catalog value — which was itself fitted as a single-star
     photocentre solution — can produce a posterior with a long curved ridge that samplers
-    struggle to explore. If your orbit is wide compared to the mission baseline, give
-    `plx` room and check the `plx`–`a`–`mass` corner for that ridge.
+    struggle to explore. The model below keeps `plx` wide, which is all a compact orbit
+    needs. If yours is wide compared to the mission baseline, sample the *star's*
+    quantities instead and let the model derive the barycentre's — see
+    [Anchoring the frame to the star](@ref dr4-prerelease-anchored) — and check the
+    `plx`–`a`–`mass` corner either way.
 
 !!! note "`_query_gaia_dr3` is internal for now"
     The leading underscore is deliberate: the archive query layer will be replaced once
@@ -271,7 +274,7 @@ sys = System(
     bodies=[A, b],
     observations=[gaia_obs],
     variables=@variables begin
-        plx ~ truncated(Normal(sol.parallax, sol.parallax_error), lower=1)
+        plx ~ Uniform(0, 100)
     end
 )
 
@@ -282,6 +285,196 @@ There is no system-level `M` any more: each body carries its own `mass`, and an 
 total mass comes from the hierarchy. A `Photocentre` target needs at least one body to
 declare a flux, which is what `flux = 1.0` on `A` is for; `flux = 0.0` on `b` makes the
 photocentre exactly the host, which is the right model for a dark companion.
+
+### [Anchoring the frame to the star](@id dr4-prerelease-anchored)
+
+The model above samples the *barycentre's* parallax, proper motion and position offset.
+The data measure none of them: every transit is a position of the **photocentre** — here
+the host star, since `b` is dark. For Gaia-4 the difference is small and the wide priors
+absorb it. For a massive companion on a wide orbit (Gaia BH3, below), the star's motion
+about the barycentre is large and the orbit unclosed, so the barycentric frame becomes
+degenerate with the orbit and the sampler crawls along a ridge.
+
+The fix is to sample what the data measure and *derive* the barycentre. A **deferred
+system line** — one that names a body — can solve `system_interim`, a system built from
+this model's own bodies, and ask where the star sits relative to the barycentre in the
+current draw:
+
+```julia
+gaia_obs = GaiaDR4AstromObs(
+    transit_level_data,
+    target = Photocentre,
+    ref    = Barycentre,
+    name="GaiaDR4",
+    variables=@variables begin
+        astrometric_jitter ~ LogUniform(0.00001, 10)
+        # The reference-point motion now comes from the system block:
+        ra_offset_mas  = system.bary_ra_offset_mas
+        dec_offset_mas = system.bary_dec_offset_mas
+        pmra  = system.bary_pmra
+        pmdec = system.bary_pmdec
+        ref_epoch = $REF_EPOCH_MJD
+    end
+)
+
+sys = System(
+    name="Gaia4",
+    bodies=[A, b],
+    observations=[gaia_obs],
+    variables=@variables begin
+        # Sample the star's own solution — the quantities the data measure…
+        plx_A   ~ Uniform(0, 100)
+        pmra_A  ~ Uniform(-1000, 1000)
+        pmdec_A ~ Uniform(-1000, 1000)
+        ra_offset_A_mas  ~ Normal(0, 1000)
+        dec_offset_A_mas ~ Normal(0, 1000)
+        # …and derive the barycentre's by subtracting A's modelled motion about it.
+        plx_interim = plx_A                                    # distance for the solve below
+        Δ = anchor_offsets(system_interim, :A, $REF_EPOCH_MJD) # deferred: names a body
+        plx = barycentre_parallax(plx_A, Δ.dz)
+        bary_pmra  = pmra_A  - Δ.pmra
+        bary_pmdec = pmdec_A - Δ.pmdec
+        bary_ra_offset_mas  = ra_offset_A_mas  - Δ.ra_cosdec
+        bary_dec_offset_mas = dec_offset_A_mas - Δ.dec
+    end
+)
+```
+
+Nothing downstream changes — the frame still means the barycentre, and the likelihood
+reads the same variables. What changed is which direction the sampler moves: `pmra_A` is
+pinned by the data whatever the mass ratio does. The parallax is covered too:
+[`barycentre_parallax`](@ref) converts the star's parallax to the barycentre's exactly,
+using the star's line-of-sight offset `Δ.dz` — about `dz·plx²/2×10⁸` mas, negligible
+here but not for a nearby wide binary. Priors on the anchored variables transfer with
+volume factor 1 (see [`AnchoredFrame`](@ref)'s docstring for the Jacobian).
+
+Starting values follow the sampled names — `plx_A = sol.parallax, pmra_A = sol.pmra, …`
+instead of `plx`, and the observation block now needs only `astrometric_jitter`. What
+anchoring does *not* buy is a licence to pin: `sol.parallax` is still a single-star fit
+that the very orbit you are fitting can bias, so it makes a starting point, not a tight
+prior.
+
+[Anchoring the frame to a source](@ref g23h-anchored) explains the mechanism —
+`system_interim`, [`anchor_offsets`](@ref), the Jacobian — and [`AnchoredFrame`](@ref)
+packages these lines for observation types that keep the frame in the system block.
+
+### [The absolute frame: perspective acceleration and wide pairs](@id dr4-prerelease-absolute)
+
+The models above use a *parallax-only* frame: the observation's reference point moves in
+a straight line on the tangent plane, at a constant parallax. That is right for Gaia-4.
+It leaves out what a full 3D propagation adds:
+
+- **Perspective acceleration.** A star's radial velocity changes its distance, and with
+  it the proper motion and parallax. Over the DR4 window this is about 5 mas for
+  Barnard's star, against per-transit errors of 0.05–0.1 mas.
+- **The change of parallax with distance.** About 0.18 mas across DR4 for Barnard's
+  star.
+- **Wide pairs.** The two resolved components of a wide pair are two DR4 sources, each
+  arcseconds from the barycentre and each with its own tangent point. They have to be
+  placed on the sphere and projected exactly. A first-order sum of tangent-plane offsets
+  is wrong by about 0.4–0.8 mas for a 300 au pair at 13.5 pc and δ = 70°.
+
+Define the full absolute frame (`plx, ra, dec, pmra, pmdec, rv, ref_epoch`) in the system
+block, and `GaiaDR4AstromObs` takes its reference point from it.
+
+**The absolute frame is Gaia DR4's.** The system's `ra`, `dec`, `pmra` and `pmdec` are
+the barycentre's position and proper motion *in the DR4 frame* at `ref_epoch`, so the
+DR4 observation has no zero-point offset of its own. Other absolute datasets in the same
+model carry their offsets to DR4, the way every clock is converted into one reference
+timescale. (`G23HObs`, whose catalogues are in the DR3 frame, does not carry one yet.)
+
+Three things change in the observation:
+
+- It declares **no** reference-point variables. `ra_offset_mas`, `dec_offset_mas`,
+  `pmra`, `pmdec` and `ref_epoch` belong to the system now, and declaring any of them is
+  an error at build time.
+- It needs the **tangent point** `(ra0, dec0)` that `centroid_pos_al` is counted from.
+  DR4 epoch tables carry it as columns. The CSVs in this tutorial record it in their
+  header, so pass it as `tangent_point`.
+- Its `ref` must be `Barycentre`, because the frame describes the barycentre.
+
+The DR4 position is known to a fraction of a mas, while `ra` and `dec` are in degrees.
+Sample mas offsets from a catalogue position (the tangent point is a convenient one) and
+derive the angles from them. The derived `ra` and `dec` are what the frame is built
+from:
+
+```julia
+const RA0, DEC0 = 209.506326888, 31.695499700   # Gaia-4's tangent point (CSV header)
+
+gaia_obs = GaiaDR4AstromObs(
+    transit_level_data,
+    target = Photocentre,
+    ref    = Barycentre,
+    name   = "GaiaDR4",
+    tangent_point = (RA0, DEC0),
+    variables = @variables begin
+        astrometric_jitter ~ LogUniform(0.00001, 10)   # mas; nothing else lives here now
+    end
+)
+
+sys = System(
+    name = "Gaia4",
+    bodies = [A, b],
+    observations = [gaia_obs],
+    variables = @variables begin
+        plx ~ Uniform(0, 100)
+        # The barycentre's DR4 position at ref_epoch, as mas offsets from the tangent point…
+        Δra_mas  ~ Normal(0, 1000)
+        Δdec_mas ~ Normal(0, 1000)
+        # …and the angles the frame is built from, derived from them.
+        ra  = $RA0 + Δra_mas / (3.6e6 * cosd($DEC0))
+        dec = $DEC0 + Δdec_mas / 3.6e6
+        pmra  ~ Uniform(-1000, 1000)   # mas/yr
+        pmdec ~ Uniform(-1000, 1000)
+        rv ~ Normal(0, 50_000)         # m/s; reaches the data through perspective acceleration
+        ref_epoch = $REF_EPOCH_MJD
+    end
+)
+```
+
+`rv` is the barycentre's radial velocity. Without RV data it is constrained only through
+perspective acceleration, which is negligible for Gaia-4 but not for a fast, nearby star.
+An RV likelihood in the same model constrains it directly.
+
+#### Two sources, one frame
+
+The components of a resolved wide pair are two `GaiaDR4AstromObs`, one per DR4 source,
+each against its own tangent point. They need nothing tied together. Both read the one
+frame, so the model predicts their separation and relative motion, and the data
+constrain them. To keep the sampler off the frame–orbit ridge described
+[above](@ref dr4-prerelease-anchored), anchor the frame to one component with
+[`AnchoredFrame`](@ref). Its anchor position takes the same mas-offset form:
+
+```julia
+obs_A = GaiaDR4AstromObs(transits_A; target = A, ref = Barycentre, name = "DR4_A",
+                         tangent_point = (RA0_A, DEC0_A))
+obs_B = GaiaDR4AstromObs(transits_B; target = B, ref = Barycentre, name = "DR4_B",
+                         tangent_point = (RA0_B, DEC0_B))
+
+sys = System(
+    name = "wide pair",
+    bodies = [A, B],
+    observations = [obs_A, obs_B],
+    variables = AnchoredFrame(A; ref_epoch = REF_EPOCH_MJD, variables = @variables begin
+        # A's own DR4 position, as mas offsets from its catalogue position…
+        Δra_A  ~ Normal(0, 1000)
+        Δdec_A ~ Normal(0, 1000)
+        ra_A  = $RA0_A + Δra_A / (3.6e6 * cosd($DEC0_A))
+        dec_A = $DEC0_A + Δdec_A / 3.6e6
+        # …and the rest of A's solution. AnchoredFrame derives the barycentre's from these.
+        plx_A   ~ Uniform(0, 200)
+        pmra_A  ~ Uniform(-2000, 2000)
+        pmdec_A ~ Uniform(-2000, 2000)
+        rv_A    ~ Normal(0, 50_000)
+    end)
+)
+```
+
+Each source's position is its excursion from the barycentre, composed with the frame on
+the sphere and projected about that source's own tangent point. Its parallax is its own,
+`1000 / (d + Δz)`. If a component is itself an unresolved binary, make its `target` a
+photocentre over that pair, e.g. `Photocentre(:G, (Aa, Ab))`. The test suite runs this
+example on simulated tables (`test/v2/gaia-dr4-frame.jl`).
 
 ## Initializing and sampling
 
@@ -305,6 +498,35 @@ octoplot(model, init_chain)
 
 Starting values nest under `bodies=` now, not `planets=`, and the host star is a body like
 any other, so its mass is initialized in the same place.
+
+### [Seeding from a published NSS solution](@id nss-starting-points)
+
+If your source has a Gaia Non-Single Star two-body orbit, [`initialize_from_nss!`](@ref)
+fetches it and seeds the named body from it in one call:
+
+```julia
+init_chain = initialize_from_nss!(model; gaia_id=GAIA4_SOURCE_ID, body=b)
+```
+
+It maps whichever parameterization your body uses — Thiele-Innes constants directly, or
+Campbell elements (including the `Ωx`/`Ωy` pair of a `UniformCircular()`) converted from
+them — plus `e`, and `P` or `a`. Everything stays free during sampling; the solution only
+anchors the search. The pieces are also available separately:
+[`query_nss`](@ref) returns the catalogue row, [`nss_to_starting_point`](@ref) turns it
+into an `initialize!` guess, and [`nss_to_model_chain`](@ref) builds a throwaway
+model and chain from the published values and their error bars, to plot the NSS orbit
+beside your own posterior:
+
+```julia
+nss_model, nss_chain = nss_to_model_chain(query_nss(gaia_id=GAIA4_SOURCE_ID))
+octoplot(nss_model, nss_chain)
+pairplot("This fit" => chain, "NSS" => nss_chain)
+```
+
+!!! warning "Starting points, never priors"
+    Fitting the same astrometry the NSS solution was fitted to, with that solution as a
+    prior, uses the data twice — and NSS error bars can be optimistic on top of that. Use
+    these values to start the search and to compare against, not to constrain it.
 
 Astrometry-only orbit fits are strongly multi-modal, so parallel tempering is the safer
 choice here:
@@ -365,7 +587,14 @@ octoplot(Octofitter.PosteriorSeries(model, chain; ii=[idx]))
 
 # `gaiastarplot` is the sky-plane version of the same draw: the reflex track with each
 # transit's residual re-projected along its own scan angle.
-Octofitter.gaiastarplot(model, chain, idx)
+#
+# `gaia_id=` is what puts the annual parallax ellipse in the corner (faint, not to
+# scale, correct shape and orientation — read the reflex loop against it). The
+# ellipse needs the source's sky direction, and this model has no absolute frame to
+# take it from: the abscissae measure offsets, so `plx` is the only frame quantity
+# sampled. Without `gaia_id=` (or `ra=`/`dec=` in degrees) the panel simply draws
+# without it.
+Octofitter.gaiastarplot(model, chain, idx; gaia_id=GAIA4_SOURCE_ID)
 ```
 
 ```julia
@@ -475,8 +704,10 @@ nearby dormant black hole of Gaia Collaboration et al. (2024): a ~33 M⊙ compan
 metal-poor giant on a ~11.6 yr orbit. The pre-release gives 631 usable CCD observations
 over 64 transits; after `reduce_transits` that is **63 transits** spanning MJD 56957.6 –
 58818.6 (5.10 yr), which is only about half an orbital period — a good example of a
-system where the orbit is *not* closed by the DR4 baseline alone and where the priors on
-`a` and `mass` matter. Its DR3 RUWE is 3.41.
+system where the orbit is *not* closed by the DR4 baseline alone, where the priors on
+`a` and `mass` matter, and where
+[anchoring the frame to the star](@ref dr4-prerelease-anchored) pays off. Its DR3 RUWE
+is 3.41.
 
 **HD 114762** (`3937211745905473024`, G = 7.15, ϖ = 26.2 mas) is the historically
 interesting one: the companion announced by Latham et al. (1989) as the first

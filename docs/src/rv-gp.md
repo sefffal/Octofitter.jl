@@ -157,15 +157,28 @@ Plot the fit: the RV time series, the residual strip, and a phase-folded panel
 for the planet. 
 
 
-Plot one draw:
+Plot one draw. [`rvplot`](@ref) conditions the Gaussian process on that draw's
+own residuals: the activity model is drawn as a band around the orbit, taken
+off the residuals and the phase-folded points, and its predictive variance
+added to the error bars.
 ```@example 1
 rvplot(model, chain)
 ```
 
-Plot a sample of many draws:
+Plot a sample of many draws. Each curve is that draw's orbit plus that draw's
+own conditioned Gaussian process, so the ensemble tracks the activity instead
+of running through the middle of it, and the spread between the curves is the
+uncertainty:
 ```@example 1
 octoplot(model, chain)
 ```
+
+!!! note "No band here, on purpose"
+    A band per draw was tried in v8 and is unreadable — 250 envelopes, each
+    belonging to a different activity model. The band is a single-draw device
+    and lives in `rvplot`. To see the Keplerian signal on its own, fold it:
+    `octoplot(model, chain; show_phase=true)`. `gpcurve=false` goes back to
+    plain orbit curves.
 
 Some optional tweaks to the appearance:
 ```@example 1
@@ -286,5 +299,6 @@ octoplot(model_cel, chain_cel)
 
 
 !!! note "Cross-validating a GP model"
-    Leave-one-out (or many out) cross validation is supported for GP models with the Celerite backend.
-    The code works to do the right thing behind the scenes, which is a bit more complicated in models with GPs.
+    Leave-one-out (or many out) cross validation is supported for both GP backends.
+    The code works to do the right thing behind the scenes, which is a bit more complicated in models with GPs:
+    the held-out points are scored against the GP conditioned on the rows that were kept.

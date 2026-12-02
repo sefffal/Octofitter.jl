@@ -437,11 +437,21 @@ The observation's correlated-noise model — a Gaussian process fitted to the
 residuals — conditioned on this draw's residuals and evaluated at `epochs`;
 `nothing` (the default) when the observation has none.
 
-Plots use it twice: the band it predicts is drawn around the model curve, and
-the residual strip subtracts its mean and adds its variance to `σ_eff`. That
-second use is what makes a whitened residual meaningful for a GP fit at all —
-without it the strip shows exactly the correlated structure the GP was fitted
-to explain, and the z-scores are not standard normal even for a perfect fit.
+Plots use it twice: what it predicts joins the model curve — as a band around
+one draw's, or, over many draws, added into each draw's own curve
+([`noisecurves`](@ref)) — and the residual strip subtracts its mean and adds
+its variance to `σ_eff`. That second use is what makes a whitened residual
+meaningful for a GP fit at all: without it the strip shows exactly the
+correlated structure the GP was fitted to explain, and the z-scores are not
+standard normal even for a perfect fit.
+
+A figure is not a fit, so this returns `nothing` — with a warning — rather
+than throwing where the noise model cannot be evaluated: a backend with no
+[`gp_predict`](@ref) method, or a draw whose covariance will not factorize
+(the same draw `ln_like` scores `-Inf`). The rest of the figure is still
+worth drawing, and it is then the Keplerian model alone. `gp_predict` itself
+still errors, so cross-validation — which has no partial answer to fall back
+on — fails loudly.
 """
 noisemodel(::AbstractObs, ::ObsContext, epochs) = nothing
 export noisemodel
@@ -581,15 +591,43 @@ function noisemodel(obs::RadialVelocityObs, ctx::ObsContext, epochs)
     T = _system_number_type(ctx.θ_system)
     jitter = hasproperty(ctx.θ_obs, :jitter) ? ctx.θ_obs.jitter : zero(T)
     sim = simulate(obs, ctx)
+    # `sim.rv_model` carries the offset and the trend, so this is the residual
+    # `ln_like` hands the GP: data minus everything the fit models but the
+    # correlated noise itself. The white-noise variance is the likelihood's
+    # too, measurement error and fitted jitter in quadrature.
     resid = collect(Float64, obs.table.rv .- sim.rv_model)
     σ² = collect(Float64, obs.table.σ_rv .^ 2 .+ jitter^2)
     ep = collect(Float64, obs.table.epoch)
+    xs = collect(Float64, epochs)
     # The same three hooks `ln_like` goes through, so the band a plot draws is
     # the noise model the fit actually used.
-    fx = gp_condition(obs.gaussian_process(ctx.θ_obs), ep, σ²)
-    m, v = gp_predict(fx, resid, collect(Float64, epochs))
+    fx = try
+        gp_condition(obs.gaussian_process(ctx.θ_obs), ep, σ²)
+    catch err
+        # `ln_like`'s own guards: a draw whose covariance will not factorize
+        # scores `-Inf` there, and has no noise model to draw here.
+        (err isa DomainError || err isa PosDefException || err isa ArgumentError) || rethrow()
+        @warn "$(likelihoodname(obs)): this draw's Gaussian process could not be " *
+              "conditioned, so the figure shows the orbit model alone." err maxlog = 1
+        return nothing
+    end
+    if !_can_gp_predict(fx, resid, xs)
+        @warn "$(likelihoodname(obs)): GP backend $(typeof(fx)) implements no " *
+              "`Octofitter.gp_predict` method, so its correlated noise cannot be " *
+              "predicted and the figure shows the orbit model alone." maxlog = 1
+        return nothing
+    end
+    m, v = gp_predict(fx, resid, xs)
     return (; mean=collect(Float64, m), var=max.(collect(Float64, v), 0.0))
 end
+
+# Does this backend actually predict, or would the call land on the fallback
+# that errors? Asked by dispatch rather than by `try`, so a genuine bug inside
+# a backend's own `gp_predict` still surfaces instead of being swallowed into a
+# figure that quietly drops the band.
+_can_gp_predict(fx, resid, epochs) =
+    which(gp_predict, Tuple{typeof(fx),typeof(resid),typeof(epochs)}) !==
+    which(gp_predict, Tuple{Any,Any,Any})
 
 function residuals(obs::RadialVelocityObs, ctx::ObsContext)
     T = _system_number_type(ctx.θ_system)
@@ -693,7 +731,7 @@ end
 #     source over a different window, so all five belong on one axis against
 #     one curve — which is what v1's `hgcaplot`, `pmaplot` and `absastromplot`
 #     all drew in their top two panels. The curve is the *reflex* proper
-#     motion `pmra(host, ref)`, and the data are calibrated onto it by
+#     motion `pmra(target, ref)`, and the data are calibrated onto it by
 #     removing the reference frame's own proper motion, exactly as an RV
 #     instrument offset is removed. Each point carries `epoch_lo`/`epoch_hi`:
 #     a PM is an average over its mission window, and the generic panel draws
@@ -718,11 +756,11 @@ function plotchannels(obs::G23HObs)
     chs = Any[]
     if any(k -> k ∈ kinds, _G23H_PM_KINDS.pmra)
         push!(chs, PlotChannel(:pmra, "μα*", "mas/yr";
-            query=ObservableQuery(PlanetOrbits.pmra, obs.host, obs.ref)))
+            query=ObservableQuery(PlanetOrbits.pmra, obs.target, obs.ref)))
     end
     if any(k -> k ∈ kinds, _G23H_PM_KINDS.pmdec)
         push!(chs, PlotChannel(:pmdec, "μδ", "mas/yr";
-            query=ObservableQuery(PlanetOrbits.pmdec, obs.host, obs.ref)))
+            query=ObservableQuery(PlanetOrbits.pmdec, obs.target, obs.ref)))
     end
     :iad_hip ∈ kinds &&
         push!(chs, PlotChannel(:along_scan_hip, "Hipparcos abscissa residual", "mas"))
@@ -771,7 +809,7 @@ function residuals(obs::G23HObs, ctx::ObsContext)
         # frame refers to the primary rather than the barycentre (see
         # `_g23h_simulate!`'s closing comment). Removing that constant from both
         # the catalog and the model values is what puts them on the pure
-        # `pmra(host, ref)` curve the panel draws — the proper-motion analogue
+        # `pmra(target, ref)` curve the panel draws — the proper-motion analogue
         # of subtracting an RV instrument's zero point.
         off_ra = Float64(pmra_sys - sim.Δpmra_dr3)
         off_dec = Float64(pmdec_sys - sim.Δpmdec_dr3)
@@ -1082,6 +1120,40 @@ end
 export mapcurve
 
 """
+    noisecurves(series, obs, epochs; ndraws=length(series)) -> Vector | nothing
+
+`obs`' correlated-noise model ([`noisemodel`](@ref)) at `epochs`, once per
+posterior draw: a vector of `(; mean, var)`, the `d`-th conditioned on **draw
+`d`'s own** residuals — its offsets, its trend, its jitter, its kernel
+hyperparameters — never on the MAP draw's.
+
+This is what lets a many-draw figure draw the model each draw actually
+implies. A Gaussian process conditioned on one draw's residuals is part of
+that draw's model, so the honest ensemble is one `orbit + activity` curve per
+draw; the alternative is 250 Keplerian curves over residuals that visibly are
+not white.
+
+Returns `nothing` — for the whole family, not just the offending draw — when
+the observation declares no noise model, or when any draw's cannot be
+predicted (`noisemodel` says why, once). A panel then falls back to the orbit
+alone, which is what it drew before there was an activity model to add.
+"""
+function noisecurves(series::PosteriorSeries, obs, epochs; ndraws=length(series))
+    n = min(ndraws, length(series))
+    n >= 1 || return nothing
+    xs = collect(Float64, epochs)
+    isempty(xs) && return nothing
+    out = Vector{NamedTuple{(:mean, :var),Tuple{Vector{Float64},Vector{Float64}}}}(undef, n)
+    for d in 1:n
+        nm = noisemodel(obs, obscontext(series, obs; draw=d), xs)
+        nm === nothing && return nothing
+        out[d] = (; mean=collect(Float64, nm.mean), var=collect(Float64, nm.var))
+    end
+    return out
+end
+export noisecurves
+
+"""
     phasebinmeans(x, y, w, nbins) -> (; centre, mean, sigma)
 
 Noise-weighted means of `y` in `nbins` equal bins of phase across `[-0.5,
@@ -1382,11 +1454,13 @@ colours and the data marks.
 
 This is the **many-draw** figure, and three of its defaults follow from that:
 residuals are whitened and each point carries the boxplot of its z-score over
-the draws, phase-folded panels are off (a fold needs one ephemeris, and a
-posterior need not have one), and correlated-noise bands are off (they would
-double every curve). Each turns back on for `ndraws=1`, or explicitly via
-`show_phase=`/`gpband=`. [`rvplot`](@ref) is the single-draw figure where all
-three are the point.
+the draws; phase-folded panels are off (a fold needs one ephemeris, and a
+posterior need not have one); and a fitted correlated-noise model rides in the
+curves rather than in a band (`gpcurve`), each draw carrying the Gaussian
+process conditioned on its own residuals. The first two turn back on for
+`ndraws=1` or via `show_phase=`, and with one draw the noise model becomes the
+band `gpband=` draws instead. [`rvplot`](@ref) is the single-draw figure where
+all three are the point.
 """
 function octoplot end
 octoplot(args...; kwargs...) = _require_makie("octoplot")
@@ -1460,18 +1534,34 @@ generic panel [`octoplot`](@ref) already draws. Requires a Makie backend.
 
 Draw several draws side by side with [`gaiastarplot!`](@ref), which takes a
 grid cell instead of making its own figure.
+
+The lower corner is annotated with the source's annual
+[`parallax_ellipse`](@ref) — faint, and deliberately not to scale, the way a
+radio map carries its beam ellipse — so a draw's reflex loop can be read
+against the direction parallax pushes the source. Pass
+`parallax_ellipse=false` to drop it; see [`gaiastarplot!`](@ref) for where the
+sky direction comes from.
 """
 function gaiastarplot end
 gaiastarplot(args...; kwargs...) = _require_makie("gaiastarplot")
 export gaiastarplot
 
 """
-    gaiastarplot!(gridposition_or_axis, model, chain, sample_idx=MAP; kwargs...)
+    gaiastarplot!(gridposition_or_axis, model, chain, sample_idx=MAP;
+                  parallax_ellipse=true, ellipse_scale=0.16, kwargs...)
 
 [`gaiastarplot`](@ref) into a cell of a figure you already have —
 `gaiastarplot!(fig[i, j], model, chain, idx)` — or into an axis you made
 yourself. Returns the `Axis`, so a grid of draws can be linked and have its
 interior decorations hidden in the usual Makie way. Requires a Makie backend.
+
+`parallax_ellipse=true` (the default) annotates the lower corner with the
+source's annual [`parallax_ellipse`](@ref), at `ellipse_scale` × the panel —
+a fixed size, so only its shape and orientation mean anything. The sky
+direction it needs is taken from the system's `ra`/`dec` frame variables, or
+from `ra=`/`dec=` in degrees, or from `gaia_id=`; a model that supplies none
+of them simply gets no ellipse rather than an error. No ephemeris is
+involved, so this pulls in no data dependency.
 """
 function gaiastarplot! end
 gaiastarplot!(args...; kwargs...) = _require_makie("gaiastarplot!")
@@ -1562,8 +1652,8 @@ calibrated RV series is only defined per draw — the zero points, the jitters,
 the trend and the other rows' subtracted signals all move between samples — so
 everything here belongs to one sample and nothing is misrepresented.
 [`octoplot`](@ref) is the many-draws view and gives each instrument its own
-panel instead, with the data left uncalibrated and each draw's own offset and
-trend carried by its model curve.
+panel instead, with the data left uncalibrated and each draw's own offset,
+trend and activity model carried by its model curve.
 
 The red binned points on a phase panel carry the uncertainty *of the binned
 mean*, `max(1/√Σw, s_w/√n)`: the analytic weighted-mean error as a floor, and

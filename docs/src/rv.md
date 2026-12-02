@@ -3,8 +3,8 @@
 In this example, we will fit an orbit model to a combination of radial velocity and Hipparcos-GAIA proper motion anomaly for the star $\epsilon$ Eridani. We will use some of the radial velocity data collated in [Mawet et al 2019](https://iopscience.iop.org/article/10.3847/1538-3881/aaef8a).
 
 !!! note
-    The public RV archive loaders and the marginalized RV likelihood are supplied by the extension package OctofitterRadialVelocity. To install it, run 
-    `pkg> add OctofitterRadialVelocity`
+    The public RV archive loaders and the marginalized RV likelihood are supplied by the extension package OctofitterRadialVelocity.
+    Install it with `pkg> add OctofitterRadialVelocity` — see [Installation](@ref install).
 
 Datasets from radial velocity instruments are modelled together with separate jitters and instrumental offsets.
 
@@ -78,7 +78,7 @@ nothing # hide
     line above is required — without it the model fits with no white-noise term
     at all.
 
-We load the G23H data for this target. `host=` and `companions=` declare which
+We load the G23H data for this target. `target=` and `blends=` declare which
 bodies this source is modelled from:
 ```@example 1
 using Arrow, DataFrames, CSV # hide
@@ -92,7 +92,7 @@ forecast = Table( # hide
     scanAngle_rad = gost.scanAngle_rad_, # hide
     parallaxFactorAlongScan = gost.parallaxFactorAlongScan, # hide
 ) # hide
-pma = G23HObs(; gaia_id, host=A, companions=(b,), ref=Barycentre, freeze_epochs=true,
+pma = G23HObs(; gaia_id, target=A, blends=(b,), ref=Barycentre, freeze_epochs=true,
     catalog = catalog, # hide
     forecast_table = forecast, # hide
 )

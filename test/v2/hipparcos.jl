@@ -38,13 +38,13 @@ end
 
 """
 A one-companion Hipparcos-only model. `f_hp` is the companion's Hp-band
-contrast against the host; `use_body_fluxes` decides whether it is spelled as
+contrast against the target; `use_body_fluxes` decides whether it is spelled as
 the bodies' own `flux_Hp` variables or as the observation's `fluxratio_hip`
 vector, which must give the same numbers.
 """
 function hip_model(; mass=0.03, f_hp=0.05, a=4.7, plx=HIP_SOL.plx,
                    use_body_fluxes=true, recalibrate=false, jitter=0.01)
-    hostvars = @variables begin
+    targetvars = @variables begin
         mass = $(0.486 - mass)
     end
     compvars = @variables begin
@@ -53,15 +53,15 @@ function hip_model(; mass=0.03, f_hp=0.05, a=4.7, plx=HIP_SOL.plx,
         a = $a; e = 0.23; i = 0.94; ω = 1.31; Ω = 2.44; tp = 52000.0
     end
     if use_body_fluxes
-        hostvars = vcat(hostvars, @variables begin
+        targetvars = vcat(targetvars, @variables begin
             flux_Hp = 1.0
         end)
         compvars = vcat(compvars, @variables begin
             flux_Hp = $f_hp
         end)
     end
-    host = Octofitter.Body(name="A", variables=hostvars)
-    b = Octofitter.Body(name="b", about=host, variables=compvars)
+    target = Octofitter.Body(name="A", variables=targetvars)
+    b = Octofitter.Body(name="b", about=target, variables=compvars)
 
     obsvars = @variables begin
         hip_iad_jitter = $jitter
@@ -76,13 +76,13 @@ function hip_model(; mass=0.03, f_hp=0.05, a=4.7, plx=HIP_SOL.plx,
             fluxratio_hip = ($f_hp,)
         end)
     end
-    obs = HipparcosIADObs(; host, companions=(b,), iad=HIP_IAD,
+    obs = HipparcosIADObs(; target, blends=(b,), iad=HIP_IAD,
         recalibrate, variables=obsvars)
-    sys = Octofitter.System(name="hiponly", bodies=[host, b], observations=[obs],
+    sys = Octofitter.System(name="hiponly", bodies=[target, b], observations=[obs],
         variables=(@variables begin
             plx = $plx
         end), observing_geometry=false)
-    return (; sys, obs, host, b)
+    return (; sys, obs, target, b)
 end
 
 function hip_context(sys, obs, θ=Float64[])
@@ -109,19 +109,19 @@ end
     @test obs.hip_sol.plx == HIP_SOL.plx
 
     # Either the data or an id, not neither.
-    @test_throws r"needs either `hip_id`" HipparcosIADObs(host=:A)
+    @test_throws r"needs either `hip_id`" HipparcosIADObs(target=:A)
 
     # A typo'd body name is caught at model-build time.
     @test_throws r"references :nope" Octofitter.System(
-        name="bad", bodies=[m.host, m.b],
-        observations=[HipparcosIADObs(; host=:nope, companions=(:b,), iad=HIP_IAD,
+        name="bad", bodies=[m.target, m.b],
+        observations=[HipparcosIADObs(; target=:nope, blends=(:b,), iad=HIP_IAD,
             variables=(obs.priors, obs.derived))],
         variables=@variables begin plx = 278.0 end)
 
     # The default variable set is the frame-offset block plus the jitter, and
     # `iad_Δplx` is fixed: the system's own `plx` is the anchor, so leaving it
     # free would turn the one thing these data measure best into a nuisance.
-    d = HipparcosIADObs(; host=:A, companions=(:b,), iad=HIP_IAD)
+    d = HipparcosIADObs(; target=:A, blends=(:b,), iad=HIP_IAD)
     for k in (:hip_iad_jitter, :iad_Δra, :iad_Δdec, :iad_Δpmra, :iad_Δpmdec)
         @test k ∈ keys(d.priors.priors)
     end
@@ -157,7 +157,7 @@ end
     s = Octofitter.simulate(m.obs, c.ctx)
 
     cat = HIP_CAT
-    gobs = G23HObs(; host=m.host, companions=(m.b,),
+    gobs = G23HObs(; target=m.target, blends=(m.b,),
         gaia_id=cat.gaia_source_id, catalog=cat,
         forecast_table=_hip_fixture("g23h-forecast.csv"), hipparcos=HIP_IAD,
         dr2_transits_catalog=_hip_fixture("g23h-dr2-transits.csv"),
@@ -181,7 +181,7 @@ end
             transits_dr2 = $(collect(1:Int(HIP_EVAL[:n_transits_dr2])))
             transits_rv = $(collect(1:Int(HIP_EVAL[:n_transits_rv])))
         end)
-    gsys = Octofitter.System(name="g23hhip", bodies=[m.host, m.b], observations=[gobs],
+    gsys = Octofitter.System(name="g23hhip", bodies=[m.target, m.b], observations=[gobs],
         variables=(@variables begin
             plx = $(HIP_SOL.plx)
         end), observing_geometry=false)
@@ -201,19 +201,19 @@ end
     @test maximum(abs, s.Δα_mas) > 0
 
     # … and beyond the resolution scale it tapers away entirely, leaving the
-    # host's reflex about the barycentre and nothing else. Same statement as
+    # target's reflex about the barycentre and nothing else. Same statement as
     # the G23H wide-separation test, made through the standalone type.
     wide = hip_model(a=4000.0, f_hp=0.3)
     cw = hip_context(wide.sys, wide.obs)
     sw = Octofitter.simulate(wide.obs, cw.ctx)
-    hostref = Octofitter.ref(cw.ctx, wide.obs.host)
+    targetref = Octofitter.ref(cw.ctx, wide.obs.target)
     reference = Octofitter.ref(cw.ctx, wide.obs.ref)
     n = length(wide.obs.table.epoch)
-    host_along = [raoff(Octofitter.solutionat(cw.ctx, i), hostref, reference) *
+    target_along = [raoff(Octofitter.solutionat(cw.ctx, i), targetref, reference) *
                   wide.obs.table.cosϕ[i] +
-                  decoff(Octofitter.solutionat(cw.ctx, i), hostref, reference) *
+                  decoff(Octofitter.solutionat(cw.ctx, i), targetref, reference) *
                   wide.obs.table.sinϕ[i] for i in 1:n]
-    @test sw.Δα_mas ≈ host_along .* wide.obs.table.cosϕ rtol = 1e-12
+    @test sw.Δα_mas ≈ target_along .* wide.obs.table.cosϕ rtol = 1e-12
     @test all(≈(1.0), sw.σ_inflation)
 
     # A massless companion contributes neither reflex nor light, whatever its
@@ -237,7 +237,7 @@ end
     keep = findall(!, collect(m.obs.table.reject))
     sub = Octofitter.likeobj_from_epoch_subset(m.obs, keep)
     @test length(sub.table.epoch) == n_used
-    subsys = Octofitter.System(name="hiponly", bodies=[m.host, m.b], observations=[sub],
+    subsys = Octofitter.System(name="hiponly", bodies=[m.target, m.b], observations=[sub],
         variables=(m.sys.priors, m.sys.derived), observing_geometry=false)
     ntsub = Octofitter.make_arr2nt(subsys)(Float64[])
     @test Octofitter.make_ln_like(subsys, ntsub)(subsys, ntsub) ≈ ll rtol = 1e-12
@@ -245,7 +245,7 @@ end
     # Noiseless generation puts the data on the model, so every residual is
     # zero and the regenerated likelihood beats the one it was drawn from.
     gen = Octofitter.generate_from_params(m.obs, c.ctx; add_noise=false)
-    gsys = Octofitter.System(name="hiponly", bodies=[m.host, m.b], observations=[gen],
+    gsys = Octofitter.System(name="hiponly", bodies=[m.target, m.b], observations=[gen],
         variables=(m.sys.priors, m.sys.derived), observing_geometry=false)
     gc = hip_context(gsys, gen)
     @test maximum(abs, Octofitter.simulate(gen, gc.ctx).resid) < 1e-9
@@ -254,7 +254,7 @@ end
     # With noise it still evaluates, and the residuals are the right size.
     Random.seed!(7)
     gn = Octofitter.generate_from_params(m.obs, c.ctx; add_noise=true)
-    gnsys = Octofitter.System(name="hiponly", bodies=[m.host, m.b], observations=[gn],
+    gnsys = Octofitter.System(name="hiponly", bodies=[m.target, m.b], observations=[gn],
         variables=(m.sys.priors, m.sys.derived), observing_geometry=false)
     gnc = hip_context(gnsys, gn)
     r = Octofitter.simulate(gn, gnc.ctx).resid
@@ -267,18 +267,18 @@ end
     # A Hipparcos-only fit: the parallax, the companion's mass and its
     # semi-major axis, with the frame's position and proper motion as
     # nuisances. This is the use case the type exists for.
-    host = Octofitter.Body(name="A", variables=@variables begin
+    target = Octofitter.Body(name="A", variables=@variables begin
         mass = 0.486 - system.m_b
         flux_Hp = 1.0
     end)
-    b = Octofitter.Body(name="b", about=host, variables=@variables begin
+    b = Octofitter.Body(name="b", about=target, variables=@variables begin
         mass = system.m_b
         M = 0.486
         flux_Hp = system.f_b
         a ~ LogUniform(1.0, 30.0)
         e = 0.23; i = 0.94; ω = 1.31; Ω = 2.44; tp = 52000.0
     end)
-    obs = HipparcosIADObs(; host, companions=(b,), iad=HIP_IAD,
+    obs = HipparcosIADObs(; target, blends=(b,), iad=HIP_IAD,
         variables=@variables begin
             hip_iad_jitter ~ LogUniform(0.01, 10.0)
             iad_Δra ~ Uniform(-50, 50)
@@ -289,7 +289,7 @@ end
             iad_pmra = $(HIP_SOL.pm_ra) + iad_Δpmra
             iad_pmdec = $(HIP_SOL.pm_de) + iad_Δpmdec
         end)
-    sys = Octofitter.System(name="hipgrad", bodies=[host, b], observations=[obs],
+    sys = Octofitter.System(name="hipgrad", bodies=[target, b], observations=[obs],
         variables=(@variables begin
             m_b ~ LogUniform(1e-4, 0.2)
             f_b ~ LogUniform(1e-4, 0.5)
@@ -333,4 +333,113 @@ end
     # own `plx` sets the abscissa's parallax signature.
     i_plx = findfirst(==(:plx), collect(keys(model.system.priors.priors)))
     @test !isnothing(i_plx)
+end
+
+@testset "single-body model: the tutorial's straight-line fit" begin
+    # The hipparcos.md tutorial's first example: one Body, no orbits. The lone
+    # body IS the system barycentre, so the model can only fit the frame — the
+    # five-parameter sky path. The oracle is equivalence: a zero-mass, zero-flux
+    # companion (the workaround this replaces) must give the same likelihood.
+    obsvars() = @variables begin
+        hip_iad_jitter ~ LogUniform(0.01, 10.0)
+        iad_Δra ~ Uniform(-50, 50)
+        iad_Δdec ~ Uniform(-50, 50)
+        iad_Δplx = 0.0
+        iad_Δpmra ~ Uniform(-50, 50)
+        iad_Δpmdec ~ Uniform(-50, 50)
+        iad_pmra = $(HIP_SOL.pm_ra) + iad_Δpmra
+        iad_pmdec = $(HIP_SOL.pm_de) + iad_Δpmdec
+    end
+    sysvars() = @variables begin
+        plx ~ truncated(Normal(HIP_PLX_CATALOG, 1.0), lower=1.0)
+    end
+
+    A1 = Octofitter.Body(name="A", variables=@variables begin
+        mass = 1.0
+    end)
+    obs1 = HipparcosIADObs(; target=A1, blends=(), iad=HIP_IAD, variables=obsvars())
+    sys1 = Octofitter.System(name="hipsingle", bodies=[A1], observations=[obs1],
+        variables=sysvars(), observing_geometry=false)
+    @test Octofitter.nbodies(sys1) == 1
+    @test Octofitter.nrows(sys1) == 0
+
+    model1 = Octofitter.LogDensityModel(sys1; verbosity=0)
+    # parameter order: plx, then the observation's (jitter, Δra, Δdec, Δpmra, Δpmdec)
+    θ = [HIP_SOL.plx, 0.5, 0.1, -0.1, 0.05, -0.05]
+    nt = model1.arr2nt(θ)
+    @test nt.plx == HIP_SOL.plx
+    @test nt.observations.Hipparcos_IAD.hip_iad_jitter == 0.5
+
+    θt = model1.link(θ)
+    v1 = model1.ℓπcallback(θt)
+    @test isfinite(v1)
+    v1g, g = model1.∇ℓπcallback(θt)
+    @test v1g ≈ v1
+    @test all(isfinite, g)
+    gfd = FiniteDiff.finite_difference_gradient(
+        model1.ℓπcallback, θt, Val{:central}; relstep=1e-8, absstep=1e-8)
+    @test norm(g .- gfd) / norm(g) < 1e-6
+
+    # Equivalence: same model with a zero-mass, zero-flux companion bolted on.
+    A2 = Octofitter.Body(name="A", variables=@variables begin
+        mass = 1.0
+    end)
+    b2 = Octofitter.Body(name="b", about=A2, variables=@variables begin
+        mass = 0.0
+        M = 1.0
+        a = 4.7; e = 0.23; i = 0.94; ω = 1.31; Ω = 2.44; tp = 52000.0
+    end)
+    obs2 = HipparcosIADObs(; target=A2, blends=(), iad=HIP_IAD, variables=obsvars())
+    sys2 = Octofitter.System(name="hipdummy", bodies=[A2, b2], observations=[obs2],
+        variables=sysvars(), observing_geometry=false)
+    model2 = Octofitter.LogDensityModel(sys2; verbosity=0)
+    @test model2.D == model1.D   # the companion adds no free parameters
+    @test model1.ℓπcallback(θt) ≈ model2.ℓπcallback(model2.link(θ)) rtol=1e-12
+end
+
+# Java-tool IAD corruption repair (Octofitter.jl#167). The corruption inserts
+# n spurious geometry records and leaves n junk residuals at the end of the
+# table, so every residual after the first insertion is paired with the wrong
+# scan. The fixed `_detect_iad_corruption` signature only recognises n = 3;
+# the repair now decides n from a consistency check on the residuals. Oracle:
+# a synthetic, exactly consistent table, corrupted by hand, must be recovered
+# bit for bit for every n, and left untouched when it is not corrupted.
+@testset "IAD corruption repair decides n from the data (#167)" begin
+    rng = Xoshiro(167)
+    m = 120
+    iorb = repeat(1:30, inner=4)
+    epoch_yrs = sort(rand(rng, m) .* 3 .- 1.2)
+    ϕ = rand(rng, m) .* 2π
+    cosϕ, sinϕ = cos.(ϕ), sin.(ϕ)
+    parf = randn(rng, m)
+    sres = 1 .+ 2 .* rand(rng, m)
+    A = [parf cosϕ sinϕ epoch_yrs .* cosϕ epoch_yrs .* sinϕ]
+    w = 1 ./ sres .^ 2
+    e = sres .* randn(rng, m)
+    res = e .- A * ((A' * (w .* A)) \ (A' * (w .* e)))   # weighted-LS residuals
+    mk(iorb, ey, pf, c, s, r, sr) = FlexTable(; iorb, epoch_yrs=ey, parf=pf,
+        cosϕ=c, sinϕ=s, res=r, sres=sr, reject=sr .<= 0, sres_renorm=sr)
+    clean = mk(iorb, epoch_yrs, parf, cosϕ, sinϕ, res, sres)
+
+    @test Octofitter._iad_catalog_shift(clean) < 1e-8
+    out, corrected = Octofitter._correct_iad_corruption(clean)
+    @test !corrected
+    @test out === clean
+
+    for (n, inserted) in ((1, [37]), (2, [20, 81]), (3, [15, 60, 99]))
+        # Spurious geometry rows at `inserted` (in the corrupted indexing),
+        # junk residuals (a repeat of the last one) appended at the end.
+        keep = setdiff(1:m+n, inserted)
+        g(v, junk) = (x = similar(v, m + n); x[keep] = v; x[inserted] .= junk; x)
+        bad = mk(g(iorb, iorb[end]), g(epoch_yrs, 0.5), g(parf, 0.3),
+                 g(cosϕ, 0.6), g(sinϕ, 0.8),
+                 vcat(res, fill(res[end], n)), vcat(sres, fill(sres[end], n)))
+        @test Octofitter._iad_catalog_shift(bad) > Octofitter._IAD_CONSISTENT_SHIFT
+        out, corrected = Octofitter._correct_iad_corruption(bad)
+        @test corrected
+        @test out.res == res
+        @test out.parf == parf
+        @test out.cosϕ == cosϕ
+        @test out.epoch_yrs == epoch_yrs
+    end
 end

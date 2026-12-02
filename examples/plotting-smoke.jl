@@ -17,6 +17,7 @@
 
 using Octofitter, OctofitterRadialVelocity, Distributions, CairoMakie
 using Random: Xoshiro
+using Statistics: var
 using PlanetOrbits
 # Through OctofitterRadialVelocity rather than directly: AbstractGPs is its
 # dependency, not Octofitter's, so this runs under `--project=.` too.
@@ -118,7 +119,16 @@ end
 
 # An RV fit with a correlated-noise model, for the `noisemodel` band and the
 # GP-corrected residual strip.
-function gp_model()
+#
+# `gp=` swaps in a backend the plot layer cannot predict with: it scores fits
+# (three methods is all a backend is) but implements no `gp_predict`, which is
+# what a figure has to survive rather than throw on.
+struct MuteGP end
+struct MuteGPFit end
+Octofitter.gp_condition(::MuteGP, x, σ²) = MuteGPFit()
+Octofitter.gp_ln_like(::MuteGPFit, r) = 0.0
+
+function gp_model(; gp=nothing)
     A = Octofitter.Body(name="A", variables=@variables begin mass = 1.0 end)
     b = Octofitter.Body(name="b", about=A, variables=@variables begin
         mass ~ Uniform(0.001, 0.01)
@@ -131,8 +141,10 @@ function gp_model()
             rv=30 .* sin.(ep ./ 40) .+ 12 .* sin.(ep ./ 9) .+ 100,
             σ_rv=fill(4.0, length(ep)));
         target=A, ref=Barycentre, name="HARPS-N",
-        gaussian_process=θ_obs -> GP(θ_obs.gp_η₁^2 *
-                                     Matern52Kernel() ∘ ScaleTransform(1 / θ_obs.gp_η₂)),
+        gaussian_process=isnothing(gp) ?
+                         θ_obs -> GP(θ_obs.gp_η₁^2 *
+                                     Matern52Kernel() ∘ ScaleTransform(1 / θ_obs.gp_η₂)) :
+                         θ_obs -> gp,
         variables=@variables begin
             offset = 100.0
             jitter = 1.0
@@ -380,9 +392,46 @@ rgp = Octofitter.residuals(rvgp, Octofitter.obscontext(s3, rvgp)).rv
 check(haskey(rgp, :gp_mean) && haskey(rgp, :gp_var), "`residuals` publishes gp_mean/gp_var")
 check(Octofitter.noisemodel(rvgp, Octofitter.obscontext(s3, rvgp), [59100.0, 59200.0]) !== nothing,
     "`noisemodel` predicts off the data epochs (AbstractGPs backend)")
+check(var(rgp.resid .- rgp.gp_mean) < var(rgp.resid),
+    "the activity model comes off the residuals a phase fold and a strip use")
 rvplot(m3, c3; fname=joinpath(OUT, "09-rvplot-gp.png"))
-octoplot(m3, c3; N=20, ndraws=6, fname=joinpath(OUT, "10-octoplot-gp.png"))
+
+# The many-draw figure carries the activity in the curves instead of a band:
+# each draw's curve is its own orbit plus the GP conditioned on its own
+# residuals, so the ensemble tracks the structure the fit models rather than
+# running through the middle of it.
+res10 = octoplot(m3, c3; N=20, ndraws=6, fname=joinpath(OUT, "10-octoplot-gp.png"))
+s10 = res10.series
+nc10 = Octofitter.noisecurves(s10, rvgp, s10.ts; ndraws=6)
+check(nc10 !== nothing && length(nc10) == 6 && !(nc10[1].mean ≈ nc10[2].mean),
+    "one conditioned activity model per draw, not the MAP's for all of them")
+# What was drawn, read back off the axis: the first draw's segment of the
+# curve family, minus that draw's orbit and calibration, is that draw's GP.
+lns = [p for p in res10.axes.rv.main.scene.plots if p isa CairoMakie.Lines]
+ys = [p[2] for p in lns[1][1][]]
+seg = ys[1:findfirst(isnan, ys)-1]
+base1 = Octofitter.modelcurves(s10, ObservableQuery(radvel, :A, Barycentre))[1] .+
+        Octofitter.datacalibration(rvgp, first(Octofitter.plotchannels(rvgp)),
+            Octofitter.obscontext(s10, rvgp; draw=1), s10.ts)
+check(length(seg) == length(s10.ts) && isapprox(seg .- base1, nc10[1].mean; rtol=1e-8),
+    "the drawn curve is that draw's orbit + that draw's activity")
 ok("GP figures draw")
+
+# A GP the plot layer cannot predict with costs the band, not the figure.
+m3b, rvgpb = gp_model(; gp=MuteGP())
+c3b = fakechain(m3b, 8; seed=11)
+check(Octofitter.noisemodel(rvgpb,
+        Octofitter.obscontext(Octofitter.PosteriorSeries(m3b, c3b; ii=[1]), rvgpb),
+        [59100.0]) === nothing,
+    "a backend with no `gp_predict` declines rather than throws")
+rvplot(m3b, c3b, 1; fname=joinpath(OUT, "09b-rvplot-gp-unsupported.png"))
+# And over many draws the family degrades together, so the panel is Keplerian
+# everywhere rather than activity on some draws and not others.
+s3b = Octofitter.PosteriorSeries(m3b, c3b; N=6)
+check(Octofitter.noisecurves(s3b, rvgpb, s3b.ts) === nothing,
+    "an unpredictable backend declines the whole curve family, not one draw")
+octoplot(m3b, c3b; N=8, ndraws=6, fname=joinpath(OUT, "10b-octoplot-gp-unsupported.png"))
+ok("an unsupported GP backend still draws, orbit only")
 
 step("the sparse limit: fewer measurements than phase bins")
 # One RV instrument with n points, folded onto 20 bins. What used to happen
@@ -459,6 +508,131 @@ let m = sparse_rv_model(60), c = fakechain(m, 20; seed=13)
     check(count(>(floor60 + 1e-9), errs) > 0,
         "…and bins whose points disagree still inflate above it " *
         "($(count(>(floor60 + 1e-9), errs)) of 20, max $(round(maximum(errs); digits=3)))")
+end
+
+step("gaiastarplot: the parallax ellipse in the corner")
+
+# A DR4 model built off the GOST forecast the docs already ship, so this needs
+# neither the network nor the DE440 ephemeris: `GaiaDR4AstromObs` takes the
+# parallax factor from the table, and the corner ellipse is closed-form.
+function dr4_model(; withframe::Bool)
+    gost = CSV.read(joinpath(@__DIR__, "..", "docs", "src",
+            "GOST-158.30707896392835-40.42555422701387-dr3.csv"),
+        Table, normalizenames=true)
+    tbl = gaia_dr4_transit_template(; σ_al=0.15, forecast_table=gost)
+    # `target=Photocentre` weights by the bodies' fluxes, so both must declare
+    # one -- a dark companion is `flux = 0.0`, not a missing variable.
+    A = Octofitter.Body(name="A", variables=@variables begin
+        mass ~ truncated(Normal(1.0, 0.05), lower=0.5)
+        flux = 1.0
+    end)
+    b = Octofitter.Body(name="b", about=A, variables=@variables begin
+        mass ~ Uniform(0.002, 0.02)
+        a ~ Uniform(2.9, 3.1)
+        e = 0.2
+        i = 0.7
+        ω = 1.0
+        Ω = 2.0
+        tp = 57000.0
+        flux = 0.0
+    end)
+    gaia = GaiaDR4AstromObs(tbl; target=Photocentre, ref=Barycentre, name="GaiaDR4",
+        variables=@variables begin
+            astrometric_jitter = 0.0
+            ra_offset_mas = 0.0
+            dec_offset_mas = 0.0
+            pmra = 0.0
+            pmdec = 0.0
+            ref_epoch = 57388.5
+        end)
+    # The sky direction is what the ellipse is projected onto. `withframe=false`
+    # is the model that declares none, which must lose the ellipse and keep the
+    # panel rather than erroring.
+    # An absolute frame is all-or-nothing: declaring `ra`/`dec` alone is
+    # rejected with "an absolute frame needs all of plx, ra, dec, pmra, pmdec,
+    # rv, ref_epoch". So this is what a model the ellipse can auto-detect
+    # actually looks like.
+    sysvars = withframe ?
+        (@variables begin
+            plx ~ truncated(Normal(25.0, 0.5), lower=1.0)
+            ra = 158.30707896392835
+            dec = 40.42555422701387
+            pmra = 0.0
+            pmdec = 0.0
+            rv = 0.0
+            ref_epoch = 57388.5
+        end) :
+        (@variables begin
+            plx ~ truncated(Normal(25.0, 0.5), lower=1.0)
+        end)
+    return Octofitter.LogDensityModel(
+        Octofitter.System(name="dr4smoke", bodies=[A, b], observations=[gaia],
+            variables=sysvars), verbosity=0)
+end
+
+# `poly!` is the only one of its kind `gaiastarplot!` draws, so counting the
+# `Poly` plots on the axis counts ellipses without guessing at coordinates.
+npolys(ax) = count(p -> p isa Makie.Poly, ax.scene.plots)
+
+# The drawn ellipse's vertices. Makie may hand `poly!` back either the point
+# vector it was given or a converted `Polygon`, so accept both rather than
+# betting on one.
+function polypoints(ax)
+    pol = only(p for p in ax.scene.plots if p isa Makie.Poly)
+    v = pol[1][]
+    v isa AbstractVector{<:Makie.Point} && return collect(v)
+    v isa AbstractVector && return collect(Makie.GeometryBasics.coordinates(only(v)))
+    return collect(Makie.GeometryBasics.coordinates(v))
+end
+ellipse_extent(ax) = (pts = polypoints(ax);
+    max(maximum(p[1] for p in pts) - minimum(p[1] for p in pts),
+        maximum(p[2] for p in pts) - minimum(p[2] for p in pts)))
+
+# `gaiastarplot!` returns the `Axis` itself, so nothing here has to dig a block
+# out of a `Figure`.
+panel(m, c; kw...) = (f = Makie.Figure(); (f, gaiastarplot!(f[1, 1], m, c, 1; kw...)))
+
+let m = dr4_model(withframe=true), c = fakechain(m, 4; seed=7)
+    gaiastarplot(m, c, 1; fname=joinpath(OUT, "12-gaiastarplot.png"))
+    _, ax = panel(m, c)
+    check(npolys(ax) == 1, "the ellipse is drawn when the model declares ra/dec")
+
+    # Not to scale: doubling `ellipse_scale` must double the drawn ellipse.
+    _, ax2 = panel(m, c; ellipse_scale=0.32)
+    r = ellipse_extent(ax2) / ellipse_extent(ax)
+    check(isapprox(r, 2.0; rtol=1e-3),
+        "ellipse_scale=0.32 draws it exactly twice as big (ratio $(round(r, digits=4)))")
+
+    # Shape, not just size: the drawn ellipse must have the axis ratio the
+    # source's ecliptic latitude demands, |sin β|. This is the check that would
+    # catch the ellipse being squashed by a non-uniform scaling.
+    # `parallax_ellipse` repeats its first vertex last to close the polygon, so
+    # the centroid has to be taken over the *unique* vertices -- counting the
+    # duplicate pulls the centre off the ellipse's own centre by 1/181 of a
+    # radius and drags the measured axis ratio from 0.4830 to 0.4793.
+    pts = polypoints(ax)[1:end-1]
+    cx = sum(p[1] for p in pts) / length(pts)
+    cy = sum(p[2] for p in pts) / length(pts)
+    rr = [hypot(p[1] - cx, p[2] - cy) for p in pts]
+    β = asind(sind(40.42555422701387) * cosd(Octofitter.obliquity_J2000_deg) -
+              cosd(40.42555422701387) * sind(Octofitter.obliquity_J2000_deg) *
+              sind(158.30707896392835))
+    got = minimum(rr) / maximum(rr)
+    check(isapprox(got, abs(sind(β)); atol=1e-3),
+        "…with axis ratio |sin β| = $(round(abs(sind(β)), digits=4)) (drew $(round(got, digits=4)))")
+
+    _, ax3 = panel(m, c; parallax_ellipse=false)
+    check(npolys(ax3) == 0, "parallax_ellipse=false drops it")
+end
+
+let m = dr4_model(withframe=false), c = fakechain(m, 4; seed=7)
+    # The decoration is on by default, so a model that cannot supply a sky
+    # direction has to lose the ellipse silently — never the whole figure.
+    gaiastarplot(m, c, 1; fname=joinpath(OUT, "12b-gaiastarplot-noframe.png"))
+    _, ax = panel(m, c)
+    check(npolys(ax) == 0, "no ra/dec: no ellipse, and no error")
+    _, ax2 = panel(m, c; ra=158.30707896392835, dec=40.42555422701387)
+    check(npolys(ax2) == 1, "…and ra=/dec= supplies it explicitly")
 end
 
 step("animation")

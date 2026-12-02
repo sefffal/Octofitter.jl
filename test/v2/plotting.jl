@@ -5,7 +5,10 @@
 
 using Octofitter
 using Distributions
+using LinearAlgebra
 using Random: Xoshiro
+using Statistics: cor, mean, std, var
+using DelimitedFiles: readdlm
 
 @testset "ObservableQuery construction" begin
     q = ObservableQuery(radvel, :b, :A)
@@ -246,6 +249,240 @@ end
     # No correlated-noise model here, and none invented.
     @test Octofitter.noisemodel(obs.rvs, ctx, [59000.0]) === nothing
     @test !haskey(r, :gp_mean)
+end
+
+# ---------------------------------------------------------------------------
+# Correlated noise on the plot side.
+#
+# An exact dense squared-exponential GP, which core can carry with no GP
+# package at all: three methods, and the prediction in closed form so the test
+# can check the plotting hooks against the same arithmetic the likelihood runs.
+# (`test/v2/radial-velocity.jl` has a sibling of this for the likelihood; the
+# names differ because both files are included into one namespace.)
+# ---------------------------------------------------------------------------
+
+struct PlotGP
+    amp::Float64
+    len::Float64
+end
+_plotk(g::PlotGP, s, t) = g.amp^2 * exp(-(s - t)^2 / (2 * g.len^2))
+
+# Parametrized on the covariance element type, so the model's ForwardDiff
+# gradient goes through it like any other likelihood term.
+struct PlotGPFit{T}
+    gp::PlotGP
+    x::Vector{Float64}
+    Σ::Matrix{T}
+end
+
+function Octofitter.gp_condition(g::PlotGP, x, σ²)
+    xs = collect(Float64, x)
+    Σ = [_plotk(g, xs[i], xs[j]) + (i == j ? σ²[i] : zero(eltype(σ²)))
+         for i in eachindex(xs), j in eachindex(xs)]
+    return PlotGPFit(g, xs, Σ)
+end
+function Octofitter.gp_ln_like(f::PlotGPFit, r)
+    rr = collect(r)
+    C = cholesky(Symmetric(f.Σ))
+    return -(dot(rr, C \ rr) + logdet(C) + length(rr) * log(2π)) / 2
+end
+function Octofitter.gp_predict(f::PlotGPFit, r, xs)
+    Ks = [_plotk(f.gp, Float64(x), f.x[j]) for x in xs, j in eachindex(f.x)]
+    C = cholesky(Symmetric(f.Σ))
+    μ = Ks * (C \ collect(r))
+    # Latent predictive variance: a point's own white noise is added by
+    # whoever consumes this, not here.
+    v = [_plotk(f.gp, Float64(xs[i]), Float64(xs[i])) - dot(Ks[i, :], C \ Ks[i, :])
+         for i in eachindex(xs)]
+    return μ, v
+end
+
+# A backend that scores fits but cannot predict — the case a figure has to
+# survive rather than throw on.
+struct MutePlotGP end
+struct MutePlotGPFit end
+Octofitter.gp_condition(::MutePlotGP, x, σ²) = MutePlotGPFit()
+Octofitter.gp_ln_like(::MutePlotGPFit, r) = 0.0
+
+# …and one whose covariance will not factorize for this draw, which `ln_like`
+# already turns into `-Inf` rather than a crashed chain.
+struct SingularPlotGP end
+Octofitter.gp_condition(::SingularPlotGP, x, σ²) = throw(PosDefException(1))
+
+const _GP_EPOCHS = collect(range(59000.0, 59180.0, length=45))
+# Smooth stellar activity: two rotation-scale harmonics, the structure a GP is
+# for, plus white noise from a fixed seed. Deterministic, so the variance ratio
+# below is a number, not a draw.
+const _GP_ACTIVITY = @. 18.0 * sinpi(2 * (_GP_EPOCHS - 59000) / 23) +
+                        7.0 * sinpi(2 * (_GP_EPOCHS - 59000) / 9 + 0.3)
+const _GP_WHITE = 3.0 .* randn(Xoshiro(20250814), length(_GP_EPOCHS))
+
+function _gp_rv_model(rv, gp)
+    A = Octofitter.Body(name="A", variables=@variables begin
+        mass = 1.0
+    end)
+    b = Octofitter.Body(name="b", about=A, variables=@variables begin
+        mass ~ Uniform(0.004, 0.006)
+        a ~ Uniform(0.99, 1.01)
+        e = 0.05
+        i = 1.2
+        ω = 0.4
+        Ω = 1.0
+        tp = 59000.0
+    end)
+    rvs = RadialVelocityObs(
+        Table(epoch=_GP_EPOCHS, rv=rv, σ_rv=fill(3.0, length(_GP_EPOCHS)));
+        target=A, ref=Barycentre, name="HARPS", gaussian_process=θ_obs -> gp,
+        variables=@variables begin
+            offset = 120.0
+            jitter = 1.5
+        end)
+    sys = Octofitter.System(name="gpplot", bodies=[A, b], observations=[rvs],
+        variables=@variables begin
+            plx = 25.0
+        end)
+    return Octofitter.LogDensityModel(sys, verbosity=0), rvs
+end
+
+# One draw of a seeded prior "chain". The data never enter the forward model,
+# so the same seed gives the same draw for every dataset built below — which
+# is what lets the second pass plant activity on top of the first pass' own
+# model prediction.
+function _gp_series(model; seed=31, ii=[1])
+    rng = Xoshiro(seed)
+    nts = [model.arr2nt(collect(model.sample_priors(rng))) for _ in 1:6]
+    return PosteriorSeries(model, Octofitter.result2mcmcchain(nts); ii)
+end
+
+# The activity dataset both GP testsets below run on: the model's own
+# prediction under the first draw, plus the planted activity and white noise,
+# so that draw's residual is exactly `activity + noise`.
+function _gp_activity_model(gp)
+    m0, o0 = _gp_rv_model(zeros(length(_GP_EPOCHS)), gp)
+    truth = collect(Float64,
+        Octofitter.simulate(o0, obscontext(_gp_series(m0), o0)).rv_model)
+    return _gp_rv_model(truth .+ _GP_ACTIVITY .+ _GP_WHITE, gp)
+end
+
+@testset "a Gaussian process is conditioned on the draw's own residuals" begin
+    gp = PlotGP(20.0, 6.0)
+    model, obs = _gp_activity_model(gp)
+    series = _gp_series(model)
+    ctx = obscontext(series, obs)
+    r = Octofitter.residuals(obs, ctx).rv
+
+    @test r.resid ≈ _GP_ACTIVITY .+ _GP_WHITE rtol = 1e-10
+    # `residuals` publishes the noise model alongside the plain residual, and
+    # `resid` itself stays `data − model`: subtracting the GP is the consumer's
+    # call, and a whitened strip and a phase fold both make it.
+    @test haskey(r, :gp_mean) && haskey(r, :gp_var)
+    @test length(r.gp_mean) == length(_GP_EPOCHS)
+    @test all(>=(0), r.gp_var)
+    # σ_eff is still measurement error and jitter; the GP variance is a
+    # separate key, added by whoever draws the bar.
+    @test r.σ_eff ≈ hypot.(collect(Float64, obs.table.σ_rv), 1.5) rtol = 1e-12
+
+    # The conditioning convention, pinned: on `data − model` with the offset
+    # and the trend already in the model, against σ_rv² + jitter². (v8
+    # conditioned on the same quantity; where the two could differ — what
+    # counts as "the model" — this follows v2's `residuals`.)
+    fx = Octofitter.gp_condition(gp, _GP_EPOCHS,
+        collect(Float64, obs.table.σ_rv .^ 2 .+ 1.5^2))
+    μ, v = Octofitter.gp_predict(fx, r.resid, _GP_EPOCHS)
+    @test r.gp_mean ≈ μ rtol = 1e-10
+    @test r.gp_var ≈ max.(v, 0.0) rtol = 1e-10
+
+    # And it does the job it is drawn for. Raw, these residuals are the
+    # activity: many σ from zero and visibly structured. With the GP's mean
+    # removed and its variance in the bar — what a whitened strip and a phase
+    # fold both use — they are a fraction of a σ.
+    @test var(r.resid .- r.gp_mean) < var(r.resid) / 5
+    σ_net = sqrt.(r.σ_eff .^ 2 .+ r.gp_var)
+    @test std(r.resid ./ r.σ_eff) > 3
+    @test std((r.resid .- r.gp_mean) ./ σ_net) < 1.5
+
+    # Off the data epochs too — the band a panel draws is on the model grid.
+    nm = Octofitter.noisemodel(obs, ctx, [59000.5, 59090.0, 59179.0])
+    @test nm !== nothing && length(nm.mean) == 3 && all(>=(0), nm.var)
+end
+
+@testset "many draws: every curve carries its own conditioned activity" begin
+    # What `octoplot` draws over a fitted noise model. Each draw's curve is its
+    # own orbit plus its own conditioned GP mean — not the MAP draw's, and not
+    # nothing, which is what a many-draw RV panel showed before: Keplerians
+    # over residuals the fit does not claim are white.
+    gp = PlotGP(20.0, 6.0)
+    model, obs = _gp_activity_model(gp)
+    series = _gp_series(model; ii=[1, 2, 3])
+    nc = Octofitter.noisecurves(series, obs, _GP_EPOCHS)
+
+    @test nc !== nothing
+    @test length(nc) == 3
+    @test all(length(c.mean) == length(_GP_EPOCHS) for c in nc)
+    @test all(all(>=(0), c.var) for c in nc)
+
+    # Per draw, and each one on its *own* residuals: the same quantity
+    # `residuals` publishes for that draw, which is what the residual strip and
+    # the phase fold subtract. Not one activity model shared by the ensemble.
+    for d in 1:3
+        rd = Octofitter.residuals(obs, obscontext(series, obs; draw=d)).rv
+        @test nc[d].mean ≈ rd.gp_mean rtol = 1e-12
+        @test nc[d].var ≈ rd.gp_var rtol = 1e-12
+    end
+    @test !(nc[1].mean ≈ nc[2].mean)
+
+    # Draw 1 is the draw the dataset was built on, so its residual is exactly
+    # the injected activity plus white noise — and the curve's activity term
+    # is that activity, not a fit to the noise.
+    @test cor(nc[1].mean, _GP_ACTIVITY) > 0.9
+    # The curve the panel draws (orbit + offset + trend + activity) sits an
+    # order of magnitude closer to the measurements than the Keplerian alone.
+    for d in 1:3
+        ctx = obscontext(series, obs; draw=d)
+        # `rv_model` carries the offset and the trend, so this is the Keplerian
+        # curve as a panel draws it.
+        orbit = collect(Float64, Octofitter.simulate(obs, ctx).rv_model)
+        data = collect(Float64, obs.table.rv)
+        @test std(data .- orbit .- nc[d].mean) < std(data .- orbit) / 2
+    end
+
+    # Off the data epochs — a curve is drawn on the whole plotting grid, and a
+    # stationary kernel's conditional mean has to decay back to the orbit
+    # rather than leave a step at the last measurement.
+    far = [first(_GP_EPOCHS) - 400.0, last(_GP_EPOCHS) + 400.0]
+    ncf = Octofitter.noisecurves(series, obs, far)
+    @test all(all(isfinite, c.mean) for c in ncf)
+    @test all(maximum(abs, c.mean) < 1e-6 * maximum(abs, nc[1].mean) for c in ncf)
+
+    # `ndraws=` truncates the family the way a panel's does, and an
+    # observation with no `gaussian_process` has no family at all.
+    @test length(Octofitter.noisecurves(series, obs, _GP_EPOCHS; ndraws=2)) == 2
+    model2, obs2 = _plotting_test_model()
+    rng2 = Xoshiro(7)
+    series2 = PosteriorSeries(model2, Octofitter.result2mcmcchain(
+        [model2.arr2nt(collect(model2.sample_priors(rng2))) for _ in 1:4]); N=3)
+    @test Octofitter.noisecurves(series2, obs2.rvs, [59000.0]) === nothing
+end
+
+@testset "a noise model that cannot be predicted degrades to the orbit alone" begin
+    # A figure is not a fit: a backend with no `gp_predict`, or a draw whose
+    # covariance will not factorize, costs the band and the GP-corrected
+    # residual — not the whole plot. (Both emit a warning; `gp_predict` itself
+    # still throws, so cross-validation fails loudly. See
+    # `test/v2/radial-velocity.jl`.)
+    for gp in (MutePlotGP(), SingularPlotGP())
+        model, obs = _gp_rv_model(_GP_ACTIVITY .+ _GP_WHITE .+ 120.0, gp)
+        ctx = obscontext(_gp_series(model), obs)
+        @test Octofitter.noisemodel(obs, ctx, [59000.0, 59100.0]) === nothing
+        r = Octofitter.residuals(obs, ctx).rv
+        @test !haskey(r, :gp_mean) && !haskey(r, :gp_var)
+        @test length(r.resid) == length(_GP_EPOCHS)
+        # And over many draws the whole curve family degrades together, so the
+        # panel is Keplerian-only rather than activity on some draws and not
+        # others — one warning, not one per draw.
+        multi = _gp_series(model; ii=[1, 2, 3])
+        @test Octofitter.noisecurves(multi, obs, [59000.0, 59100.0]) === nothing
+    end
 end
 
 @testset "predicted channels for observables the model has no data for" begin
@@ -762,4 +999,98 @@ end
     @test r.resid ≈ collect(phot.table.phot) .- 3.8
     ll = sum(@. -0.5 * r.resid^2 / r.σ^2 - log(sqrt(2π * r.σ^2)))
     @test ll ≈ Octofitter.ln_like(phot, ctx) rtol = 1e-12
+end
+
+# ---------------------------------------------------------------------------
+# The parallax ellipse `gaiastarplot` annotates the corner with. The drawing
+# lives in the Makie extension; the geometry lives in the package, so this is
+# the half of the feature CI can actually hold to account.
+# ---------------------------------------------------------------------------
+
+# Ecliptic latitude of an equatorial direction, in degrees.
+_eclat(α, δ) = asind(sind(δ) * cosd(Octofitter.obliquity_J2000_deg) -
+                     cosd(δ) * sind(Octofitter.obliquity_J2000_deg) * sind(α))
+
+@testset "parallax_ellipse has the semi-axes an ellipse of parallax must have" begin
+    # `Δα✶ = A cos λ + B sin λ`, `Δδ = C cos λ + D sin λ` maps the unit circle
+    # through `[A B; C D]`, so the semi-axes are that matrix's singular values.
+    # They must come out 1 and |sin β| — the whole geometric content of the
+    # annotation — and the check is on the matrix rather than on the sampled
+    # curve, so it is exact rather than limited by `n`.
+    function semiaxes(α, δ)
+        sinα, cosα = sincosd(α); sinδ, cosδ = sincosd(δ)
+        sinε, cosε = sincosd(Octofitter.obliquity_J2000_deg)
+        return svdvals([sinα (-cosε*cosα); (cosα*sinδ) (cosε*sinα*sinδ-sinε*cosδ)])
+    end
+    for (α, δ) in ((0.0, 0.0), (45.0, 20.0), (158.307, -40.4256),
+                   (300.0, -5.0), (12.0, 88.0), (270.0, 66.5607))
+        smaj, smin = semiaxes(α, δ)
+        @test smaj ≈ 1.0 atol = 1e-14
+        @test smin ≈ abs(sind(_eclat(α, δ))) atol = 1e-14
+        # …and the sampled curve agrees with the matrix it came from.
+        e = parallax_ellipse(α, δ; n=20001)
+        r = hypot.(e.raoff, e.decoff)
+        @test maximum(r) ≈ smaj rtol = 1e-7
+        @test minimum(r) ≈ smin atol = 1e-4
+    end
+
+    # The two degenerate cases the formula has to get right, since they are the
+    # ones a reader would notice instantly on a figure: a source at the
+    # ecliptic pole parallaxes in a circle, one on the ecliptic in a line.
+    pole = parallax_ellipse(270.0, 90 - Octofitter.obliquity_J2000_deg; n=2001)
+    @test all(≈(1.0; atol=1e-12), hypot.(pole.raoff, pole.decoff))
+    onecl = parallax_ellipse(90.0, Octofitter.obliquity_J2000_deg; n=2001)
+    @test minimum(hypot.(onecl.raoff, onecl.decoff)) < 1e-12
+
+    # Closed curve, so `lines!`/`poly!` get a loop and not an open arc.
+    e = parallax_ellipse(158.307, 40.4256; n=181)
+    @test length(e.raoff) == length(e.decoff) == 181
+    @test e.raoff[begin] ≈ e.raoff[end] && e.decoff[begin] ≈ e.decoff[end]
+    @test_throws ArgumentError parallax_ellipse(0.0, 0.0; n=2)
+end
+
+@testset "parallax_ellipse is the locus Gaia's own parallax factors lie on" begin
+    # The strong test, and the one that would catch a mirrored or rotated
+    # ellipse: a real GOST forecast carries `parallaxFactorAlongScan`, which is
+    # the archive's projection of the Earth's *ephemeris* position onto each
+    # transit's scan direction. If our ellipse is the right locus in the right
+    # frame, every one of those numbers is the projection of some point on it,
+    # so none may exceed the ellipse's support function in that direction.
+    #
+    # Note this is not a restatement of the formula: the numbers come from
+    # Gaia, the curve from a circular Earth orbit, and the two only agree if
+    # the α/δ convention, the ε rotation and the (sin ψ, cos ψ) scan
+    # projection are each right.
+    f = joinpath(@__DIR__, "..", "GOST-158.30707896392835-40.42555422701387-dr3.csv")
+    raw, hdr = readdlm(f, ',', String, header=true)
+    col(name) = findfirst(==(name), strip.(vec(hdr)))
+    # From the file's own columns, not its name: the name encodes the query,
+    # and a negative declination there is spelled with a second hyphen.
+    α = rad2deg(parse(Float64, raw[1, col("ra[rad]")]))
+    δ = rad2deg(parse(Float64, raw[1, col("dec[rad]")]))
+    ψ = parse.(Float64, raw[:, col("scanAngle[rad]")])
+    p = parse.(Float64, raw[:, col("parallaxFactorAlongScan")])
+    @test length(p) > 20
+
+    e = parallax_ellipse(α, δ; n=20001)
+    # Support function: the largest along-scan parallax factor geometrically
+    # available at scan angle ψ. The ellipse is centred, so the lower bound is
+    # its negative and |p| ≤ h(ψ) is the whole constraint.
+    h(a) = maximum(e.raoff .* sin(a) .+ e.decoff .* cos(a))
+    ratio = abs.(p) ./ h.(ψ)
+    # 2% of slack for the one thing the circular orbit gets wrong: Earth's
+    # eccentricity, 0.0167, which moves it 1.7% in and out over a year.
+    @test maximum(ratio) < 1.02
+    # …and the bound has to be *tight*, or an ellipse twice too big would pass.
+    @test maximum(ratio) > 0.95
+
+    # Teeth. Transposing the ellipse — the classic α/δ swap — keeps both
+    # semi-axes and breaks only the orientation, and it must fail.
+    ht(a) = maximum(e.decoff .* sin(a) .+ e.raoff .* cos(a))
+    @test maximum(abs.(p) ./ ht.(ψ)) > 1.02
+    # A source 90° away in RA has a differently-oriented ellipse; it need not
+    # violate the bound, but it must stop being tight.
+    e2 = parallax_ellipse(α + 90, δ; n=20001)
+    h2(a) = maximum(e2.raoff .* sin(a) .+ e2.decoff .* cos(a))
+    @test maximum(abs.(p) ./ h2.(ψ)) < 0.95
 end

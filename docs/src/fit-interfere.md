@@ -7,8 +7,9 @@ We load the observations in OI-FITS format and model them as a collection of poi
 
 
 !!! note
-    Interferometer modelling is supported in Octofitter via the extension package OctofitterInterferometry. To install it, run 
-    `pkg> add http://github.com/sefffal/Octofitter.jl:OctofitterInterferometry`
+    Interferometer modelling is supported in Octofitter via the extension package OctofitterInterferometry.
+    It is unregistered — install it with a `PackageSpec` pointing at the Octofitter
+    repository; see [Installation](@ref install).
 
 
 ```@example 1

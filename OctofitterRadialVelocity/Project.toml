@@ -1,7 +1,7 @@
 name = "OctofitterRadialVelocity"
 uuid = "c6a353d9-c9c1-48aa-9c23-64f4679bd07d"
 authors = ["William Thompson <will.thompson@outlook.com>"]
-version = "9.0.0-DEV"
+version = "9.0.1"
 
 [deps]
 AbstractGPs = "99985d1d-32ba-4be9-9821-2ec096f28918"
@@ -39,10 +39,13 @@ Distances = "0.10"
 Distributions = "0.25"
 FITSIO = "0.16, 0.17"
 MCMCChains = "7.0"
-# Octofitter / PlanetOrbits: no compat bounds while the v2 branch is an
-# unregistered prerelease — both are dev-linked and Pkg cannot express a
-# `9.0.0-DEV` lower bound. Restore `Octofitter = "9"`, `PlanetOrbits = "2"`
-# when they are registered.
+# Octofitter / PlanetOrbits: the redesigned lines are Octofitter v9 and
+# PlanetOrbits v1. These bounds exclude the old registered v8 / 0.x line,
+# which otherwise resolves silently here (adding this subpackage alone pulls
+# Octofitter 8.3.0 and fails at precompile with
+# `UndefVarError: gp_condition not defined in Octofitter`).
+Octofitter = "9"
+PlanetOrbits = "1"
 Polynomials = "4.0.19"
 Random = "1"
 StaticArrays = "1.6"
