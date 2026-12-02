@@ -56,6 +56,8 @@ G23HObs
 HGCAObs
 HipparcosIADObs
 HipparcosLegacyObs
+TychoLegacyObs
+legacy_early_epoch_obs
 hipparcos_operator
 FGSEpochAstromObs
 ```
