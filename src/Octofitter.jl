@@ -116,6 +116,7 @@ include("likelihoods/prior-observable.jl")
 include("likelihoods/gaia-dr4.jl")
 include("likelihoods/hipparcos-iad.jl")
 include("likelihoods/hipparcos-obs.jl")
+include("likelihoods/hipparcos-legacy.jl")
 include("likelihoods/g23h.jl")
 # `HGCAObs` is a helper constructor over `G23HObs`; it must see it.
 include("likelihoods/hgca-compat.jl")

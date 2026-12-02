@@ -1,0 +1,62 @@
+# HST FGS epoch astrometry (`FGSEpochAstromObs`).
+#
+# The pickle-fgs products are not checked in. Point `PICKLEFGS_PRODUCTS` at a
+# directory holding them (default: ../../../pickle-fgs/products relative to the
+# package, the layout of the FGS development checkout); missing products skip.
+
+using Octofitter
+using Distributions, LinearAlgebra, Test
+
+const FGS_PRODUCT_DIR = get(ENV, "PICKLEFGS_PRODUCTS",
+    normpath(joinpath(@__DIR__, "..", "..", "..", "..", "pickle-fgs", "products")))
+
+# FVERS-4 products available in the development checkout, with their embedded
+# validation parallax tolerance (the loader's own self-check uses 0.05 mas).
+const FGS_PRODUCTS = [
+    "eps_eri_fgs1r_epoch_astrometry_v2.fits",
+    "barnard_fgs3_epoch_astrometry_v1.fits",
+    "14_her_fgs1r_epoch_astrometry_v1.fits",
+]
+
+"""
+A zero-companion absolute-frame model at a fixed point a few mas / mas yr⁻¹
+from REFSOL, every system variable fixed, so the only free parameters are the
+observation's own nuisances.
+"""
+function fgs_fixed_model(path; marginalize=true)
+    A = Octofitter.Body(name="A", variables=@variables begin
+        mass = 1.0
+    end)
+    obs = FGSEpochAstromObs(path; host=A, name="FGS", marginalize)
+    rs = obs.refsol
+    sys = Octofitter.System(name="fgsfixed", bodies=[A], observations=[obs],
+        variables=(@variables begin
+            ref_epoch = $(obs.ref_epoch_mjd)
+            ra = $(rs.ra + 3.0 / 3.6e6 / cosd(rs.dec))
+            dec = $(rs.dec - 2.0 / 3.6e6)
+            plx = $(rs.parallax + 0.4)
+            pmra = $(rs.pmra + 0.3)
+            pmdec = $(rs.pmdec - 0.2)
+            rv = $(rs.rv_kms * 1e3)
+        end))
+    return obs, Octofitter.LogDensityModel(sys; verbosity=0)
+end
+
+@testset "FGSEpochAstromObs: $(f)" for f in FGS_PRODUCTS
+    path = joinpath(FGS_PRODUCT_DIR, f)
+    if !isfile(path)
+        @info "skipping FGS product test: $path not found"
+        continue
+    end
+    for marginalize in (true, false)
+        obs, model = fgs_fixed_model(path; marginalize)
+        gls = fgs_gls_fit(obs)
+        @test abs(gls.parallax_mas - obs.meta.plx_check_mas) < 0.05
+        θ = zeros(model.D)
+        v = model.ℓπcallback(model.link(θ))
+        @test isfinite(v)
+        println("FGS ", f, " marginalize=", marginalize, ": GLS π = ",
+            gls.parallax_mas, " (PLXCHK ", obs.meta.plx_check_mas, "), ℓπ(0) = ",
+            repr(v))
+    end
+end

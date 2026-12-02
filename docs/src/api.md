@@ -55,6 +55,8 @@ GaiaDR4AstromObs
 G23HObs
 HGCAObs
 HipparcosIADObs
+HipparcosLegacyObs
+hipparcos_operator
 FGSEpochAstromObs
 ```
 

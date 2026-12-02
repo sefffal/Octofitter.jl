@@ -76,6 +76,12 @@ if TEST_MODE in ("all", "unit")
     @testset "Hipparcos IAD" begin
         include("v2/hipparcos.jl")
     end
+    @testset "Hipparcos Legacy catalogue (Recipe B)" begin
+        include("v2/hipparcos-legacy.jl")
+    end
+    @testset "HST FGS epoch astrometry" begin
+        include("v2/fgs.jl")
+    end
     @testset "Hierarchies and propagators" begin
         include("v2/hierarchy.jl")
     end
