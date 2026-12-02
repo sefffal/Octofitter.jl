@@ -225,7 +225,7 @@ if !isempty(TL_REAL) && isfile(TL_REAL)
         for r in tab
             obs = TychoLegacyObs(r; target=:A)
             sys = tl_system([obs]; ra=r.ra_obs, dec=r.dec_obs,
-                plx=hasproperty(r, :parallax_gaia) ? r.parallax_gaia : obs.plx_gaia,
+                plx=max(obs.plx_gaia, 2.0),   # ϖ_G is 0 (not needed) for Hipparcos entries
                 pmra=r.pm_g_ra, pmdec=r.pm_g_dec)
             @test isfinite(tl_ll(sys, obs))
             model = Octofitter.LogDensityModel(tl_system([obs]; ra=r.ra_obs, dec=r.dec_obs,
