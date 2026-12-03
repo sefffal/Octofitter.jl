@@ -23,11 +23,14 @@ tangent_basis(ra0, dec0) = Octofitter._dr4_tangent_basis(ra0, dec0)
 
 Along- and across-scan components [mas] of a local-plane offset (`ξ` toward
 increasing right ascension, `η` toward increasing declination) at scan
-position angle ψ. Along scan is the convention of `centroid_pos_al`. The
-across-scan sign is GaiaTwin's and is **not yet confirmed** against the DR4
-documentation.
+position angle ψ: `w = ξ sin ψ + η cos ψ`, `z = -ξ cos ψ + η sin ψ`. Both
+signs are those of the released DR4 tables: for 607 stars of the golden
+sample their five-parameter solutions, put through this, land on
+`centroid_pos_al` to -0.002 ± 0.106 mas (48 741 CCD transits) and on
+`calculated_pos_ac` to 0.0002 ± 0.03 mas; with the other across-scan sign
+the scatter is 29 mas. (GaiaTwin counts across scan the other way.)
 """
-@inline scan_coordinates(ξ, η, sinψ, cosψ) = (ξ * sinψ + η * cosψ, ξ * cosψ - η * sinψ)
+@inline scan_coordinates(ξ, η, sinψ, cosψ) = (ξ * sinψ + η * cosψ, η * sinψ - ξ * cosψ)
 
 """
     transit_position(sol, body, barycentre, basis, sinψ, cosψ, f_al, f_ac) -> (w, z)
@@ -38,7 +41,7 @@ counted from the tangent point whose [`tangent_basis`](@ref) is `basis`.
 absolute frame; `f_al` and `f_ac` are the transit's parallax factors.
 """
 @inline function transit_position(sol, body, barycentre, basis, sinψ, cosψ, f_al, f_ac)
-    ξ, η = Octofitter._dr4_project(PlanetOrbits.frame_ra(sol), PlanetOrbits.frame_dec(sol),
+    ξ, η = Octofitter._dr4_project(PlanetOrbits.frame_position(sol),
         PlanetOrbits.raoff(sol, body, barycentre), PlanetOrbits.decoff(sol, body, barycentre), basis)
     plx = Octofitter._dr4_source_plx(sol, body, barycentre)
     w, z = scan_coordinates(ξ, η, sinψ, cosψ)

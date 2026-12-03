@@ -1130,7 +1130,8 @@ central(f, x, i; h=1e-6) = (f(x .+ h .* (eachindex(x) .== i)) .- f(x .- h .* (ea
             @test isim.images.w[k, r] ≈ w && isim.images.z[k, r] ≈ z
         end
         # 2e-4 deg of scan angle within a transit turns the scene about the tangent point: 1 µas here, 0.02 mas at 5″
-        @test isim.images.w[1, 2] - isim.images.w[1, 1] ≈ (isim.images.z[1, 1] - θ.plx * f_ac[1]) * deg2rad(2e-4) rtol = 1e-2
+        # (dw/dψ = -z with DR4's across-scan sign)
+        @test isim.images.w[1, 2] - isim.images.w[1, 1] ≈ -(isim.images.z[1, 1] - θ.plx * f_ac[1]) * deg2rad(2e-4) rtol = 1e-2
         fG = SEDFunctionals(lib)
         @test isim.images.rate[1] ≈ photon_rate(fG, :G, sed!(zeros(OG.nbins(plain)), plain, θ.bodies.A, θ))
         @test isim.images.rate[1] > isim.images.rate[2] > 0
