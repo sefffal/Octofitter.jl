@@ -148,6 +148,10 @@ row per **window** (one CCD of one transit):
     `sample_size_al`, `sample_size_ac` [mas]; and optionally `shear_term_al`,
     `shear_term_ac` [mas]. Sample (i, j), from zero, is at
     `w = w₀ + i Δw + j c_w`, `z = z₀ + j Δz + i v_z`;
+  - optionally `smear_ac` [mas]: the image's across-scan drift during the
+    exposure (the across-scan shear per TDI line times the lines of the
+    gate). The window is then modelled with its device's basis
+    [`smeared`](@ref) by that length;
   - `background`, `background_error` [**e⁻ per sample**]: the published
     values are per pixel and second, so multiply by the exposure and the
     pixels per sample.
@@ -190,11 +194,15 @@ function EpochImages(table, instrument::ImageInstrument; p_bad=1e-3)
     nrow > 0 || throw(ArgumentError("no windows"))
     shear_al = :shear_term_al in cols ? table.shear_term_al : zeros(nrow)
     shear_ac = :shear_term_ac in cols ? table.shear_term_ac : zeros(nrow)
-    names = unique(String.(table.device))
-    for n in names
-        haskey(instrument.bases, n) || throw(ArgumentError("the instrument has no device \"$n\"; it has $(join(sort!(collect(keys(instrument.bases))), ", "))"))
+    for n in unique(String.(table.device))
+        haskey(instrument.bases, n) || throw(ArgumentError("the instrument has no device \"$n\"; it has $(join(first(sort!(collect(keys(instrument.bases))), 20), ", "))"))
     end
-    bases = [instrument.bases[n] for n in names]
+    # One basis per device and smear length (to the nearest mas, far inside what the image resolves).
+    smear = :smear_ac in cols ? table.smear_ac : zeros(nrow)
+    keys_ = [(String(table.device[r]), round(Int, abs(smear[r]))) for r in 1:nrow]
+    names = unique(keys_)
+    bases = [smeared(instrument.bases[n], L) for (n, L) in names]
+    index = Dict(k => i for (i, k) in enumerate(names))
     windows = _ImageWindow[]
     samples = Float64[]
     transit_windows = UnitRange{Int}[]
@@ -206,7 +214,7 @@ function EpochImages(table, instrument::ImageInstrument; p_bad=1e-3)
         table.exposure[r] > 0 || throw(ArgumentError("row $r: the exposure must be positive"))
         table.background_error[r] > 0 || throw(ArgumentError("row $r: the background error must be positive"))
         count(isfinite, s) > 4 + instrument.nshapes || throw(ArgumentError("row $r has $(count(isfinite, s)) valid samples; drop it"))
-        push!(windows, _ImageWindow(findfirst(==(String(table.device[r])), names), size(s, 1), size(s, 2),
+        push!(windows, _ImageWindow(index[keys_[r]], size(s, 1), size(s, 2),
             table.sample_pos_al[r], table.sample_pos_ac[r], table.sample_size_al[r], table.sample_size_ac[r],
             shear_al[r], shear_ac[r], table.exposure[r], table.background[r], table.background_error[r], length(samples)))
         append!(samples, (isfinite(v) ? Float64(v) : NaN for v in s))
@@ -528,5 +536,71 @@ function _image_transit_draw(rng, d::EpochImages, t, w, z, rate, moments, shape,
         end
         data = view(d.samples, win.offset+1:win.offset+length(y))
         reshape(ifelse.(isnan.(data), NaN, y), win.n_al, win.n_ac)
+    end
+end
+
+# ---------------------------------------------------
+# The fitted scene: the marginalised modes at their conditional mean
+# ---------------------------------------------------
+
+"""
+    image_transit_fit(data, t, w, z, rate, moments; shape = (), flux_scale = 1, jitter = nothing)
+        -> Vector of (; model, variance, window_coefficients, transit_coefficients)
+
+The windows of transit `t` as the good state of the model sees them, given
+the scene: `model` is the expected electrons with the marginalised modes
+(background, flux scale, shift, shape) at their conditional mean given the
+transit's data, `variance` the good state's sample variance; `NaN` where a
+sample is not used. The coefficients are in the order of the mode vectors
+(background, flux, shift along and across scan, shape modes), zero for modes
+a level does not have. Data minus `model` is the residual image: what is
+left after subtracting everything the model can attribute to the scene and
+to the instrument.
+
+Arguments as for [`image_transit_loglike`](@ref).
+"""
+function image_transit_fit(d::EpochImages, t::Integer, w::AbstractMatrix, z::AbstractMatrix, rate::AbstractVector,
+    moments::AbstractMatrix; shape=(), flux_scale=1.0, jitter=nothing)
+    inst = d.instrument
+    wins = d.transit_windows[t]
+    nmode = 4 + inst.nshapes
+    nwm, ntm = length(d.window_modes), length(d.transit_modes)
+    ncoef = nwm * length(wins) + ntm
+    H = zeros(ncoef, ncoef)
+    r = zeros(ncoef)
+    modes = vcat(d.window_modes, d.transit_modes)
+    blocks = map(enumerate(wins)) do (q, iwin)
+        win = d.windows[iwin]
+        U, μ, v = _window_design(d, iwin, view(w, :, q), view(z, :, q), rate, moments, shape, flux_scale)
+        y = view(d.samples, win.offset+1:win.offset+length(μ))
+        for (c, a) in enumerate(d.window_modes)
+            H[(q-1)*nwm+c, (q-1)*nwm+c] += 1 / _window_sigma(inst, win, a)^2
+        end
+        cols = vcat((q - 1) * nwm .+ (1:nwm), nwm * length(wins) .+ (1:ntm))
+        for s in eachindex(y)
+            isnan(y[s]) && continue
+            for (ca, a) in zip(cols, modes)
+                r[ca] += U[s, a] * (y[s] - μ[s]) / v[s]
+                for (cb, b) in zip(cols, modes)
+                    H[ca, cb] += U[s, a] * U[s, b] / v[s]
+                end
+            end
+        end
+        (; win, U, μ, v, y)
+    end
+    for (c, a) in enumerate(d.transit_modes)
+        σ = (jitter !== nothing && (a == 3 || a == 4)) ? jitter[a-2] : _transit_sigma(inst, a)
+        H[nwm*length(wins)+c, nwm*length(wins)+c] += 1 / σ^2
+    end
+    coef = Symmetric(H) \ r
+    tc = zeros(nmode)
+    tc[d.transit_modes] .= coef[nwm*length(wins).+(1:ntm)]
+    return map(enumerate(blocks)) do (q, b)
+        wc = zeros(nmode)
+        wc[d.window_modes] .= coef[(q-1)*nwm.+(1:nwm)]
+        model = b.μ .+ b.U * (wc .+ tc)
+        (; model=reshape(ifelse.(isnan.(b.y), NaN, model), b.win.n_al, b.win.n_ac),
+            variance=reshape(ifelse.(isnan.(b.y), NaN, b.v), b.win.n_al, b.win.n_ac),
+            window_coefficients=wc, transit_coefficients=copy(tc))
     end
 end

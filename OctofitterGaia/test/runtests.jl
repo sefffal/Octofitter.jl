@@ -959,6 +959,44 @@ central(f, x, i; h=1e-6) = (f(x .+ h .* (eachindex(x) .== i)) .- f(x .- h .* (ea
         @test_throws DimensionMismatch EpochImages(table(), inst; p_bad=[0.1, 0.2])
         @test_throws DimensionMismatch image_transit_loglike(small, 1, w[:, 1:1], z[:, 1:1], rate, mom)
         @test_throws DimensionMismatch image_transit_loglike(small, 1, w, z, rate, mom; shape=(0.0, 0.0, 0.0, 0.0))
+        # across-scan motion smear: a smeared device is the boxcar average of the device along z
+        offs, wts = smear_weights(0.0, basis.hy)
+        @test offs == [0] && wts == [1.0] && smeared(basis, 0.0) === basis
+        for L in (0.3 * basis.hy, 2.5 * basis.hy, 400.0, -400.0)
+            offs, wts = smear_weights(L, basis.hy)
+            @test sum(wts) ≈ 1 && offs == -reverse(offs) && wts ≈ reverse(wts)
+        end
+        sm = smeared(basis, 400.0)
+        @test OG.nshapes(sm) == OG.nshapes(basis) && size(sm.terms) == size(basis.terms) && sm.hy == basis.hy
+        for (Δw, Δz) in ((0.0, 0.0), (40.0, -150.0), (-100.0, 300.0))
+            u = range(-200.0, 200.0; length=401)                                    # trapezoid over the boxcar
+            f = [image_fraction(basis, moments[:, 1], Δw, Δz - x) for x in u]
+            @test image_fraction(sm, moments[:, 1], Δw, Δz) ≈ (sum(f) - (f[1] + f[end]) / 2) / 400 rtol = 2e-3
+        end
+        @test sum(sm.terms[1, :, :]) ≈ sum(basis.terms[1, :, :]) rtol = 1e-3       # light is moved, not lost
+        @test maximum(sm.terms[1, :, :]) < 0.97 * maximum(basis.terms[1, :, :])    # 6.5 % lower: the fixture's image is 300 mas wide across scan
+        # a `smear_ac` column gives each window its device smeared by that length
+        tsm = Table(table(1:1); smear_ac=[isodd(k) ? 0.0 : 300.4 for k in 1:nccd])
+        dsm = EpochImages(tsm, inst)
+        @test length(dsm.bases) == 2 && dsm.bases[1] === inst.bases["fov1_ccd5"] && endswith(dsm.bases[2].name, "smeared 300.0 mas")
+        @test [w.basis for w in dsm.windows] == [isodd(k) ? 1 : 2 for k in 1:nccd]
+        μs = image_transit_model(dsm, 1, scene(1)...)
+        @test μs[1] == μ[1] && maximum(μs[2]) < 0.99 * maximum(μ[2])
+        @test sum(μs[2]) ≈ sum(μ[2]) rtol = 0.02
+        @test first(image_transit_loglike(dsm, 1, scene(1)...)) < first(image_transit_loglike(data, 1, scene(1)...))
+
+        # the fitted scene: the marginalised modes at their conditional mean
+        fits = image_transit_fit(data, 1, scene(1)...)
+        @test length(fits) == nccd && size(fits[1].model) == (18, 12)
+        y1 = Float64.(tr.samples[:, :, 1, 1])
+        chi(m, v) = sum(abs2, (y1 .- m) ./ sqrt.(v))
+        @test chi(fits[1].model, fits[1].variance) < chi(μ[1], fits[1].variance)
+        @test all(iszero, fits[1].window_coefficients[5:end]) && fits[1].transit_coefficients[1] == 0     # as the levels' modes are
+        @test fits[1].transit_coefficients == fits[2].transit_coefficients
+        tight = EpochImages(table(1:1), ImageInstrument(inst; window_flux_sigma=1e-9, window_shift_sigma=(1e-9, 1e-9), transit_flux_sigma=1e-9,
+            transit_shift_sigma=(1e-9, 1e-9), transit_shape_sigma=1e-9))
+        ft = image_transit_fit(tight, 1, scene(1)...)
+        @test ft[1].model .- ft[1].window_coefficients[1] ≈ μ[1] rtol = 1e-6                               # only the background is free
     end
 
     # The blocks on the model's absolute frame: positions as `GaiaDR4AstromObs`

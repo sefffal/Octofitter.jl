@@ -89,6 +89,68 @@ end
     return i, _cubic_weights(u - i)
 end
 
+# ---------------------------------------------------
+# Across-scan motion smear
+# ---------------------------------------------------
+#
+# During an exposure the image drifts across scan while the charge is clocked
+# along scan only, so the image a window records is the device's image
+# averaged over a boxcar of the drift's length along z. The drift is the
+# across-scan motion per TDI line times the lines of the gate: nothing for the
+# shortest gates, more than four pixels without a gate. The average of a
+# Catmull–Rom interpolant over a boxcar is a fixed linear combination of its
+# nodes, so a smeared device is another table on the same nodes.
+
+# Antiderivative from 0 of the Catmull–Rom cardinal kernel (support ±2, integral 1).
+function _cubic_kernel_integral(t)
+    s, a = sign(t), abs(t)
+    a >= 2 && return 0.5s
+    a <= 1 && return s * (0.375a^4 - (2.5 / 3) * a^3 + a)
+    F(u) = -0.125u^4 + (2.5 / 3) * u^3 - 2u^2 + 2u
+    return s * (13 / 24 + F(a) - F(1.0))
+end
+
+"""
+    smear_weights(L, h) -> (offsets, weights)
+
+Node `j` of the table of a Catmull–Rom interpolant of step `h` averaged over
+a boxcar of length `|L|` is `Σ_m weights[m] T[j + offsets[m]]`. The weights
+sum to one.
+"""
+function smear_weights(L::Real, h::Real)
+    ℓ = abs(L) / h
+    ℓ < 1e-6 && return [0], [1.0]
+    M = ceil(Int, ℓ / 2 + 2)
+    offsets = collect(-M:M)
+    weights = [(_cubic_kernel_integral(m + ℓ / 2) - _cubic_kernel_integral(m - ℓ / 2)) / ℓ for m in offsets]
+    keep = findall(w -> abs(w) > 1e-14, weights)
+    return offsets[keep], weights[keep]
+end
+
+function _smear_last(A::AbstractArray, offsets, weights)
+    S = zeros(eltype(A), size(A))
+    d, ny = ndims(A), size(A, ndims(A))
+    for (o, w) in zip(offsets, weights), j in 1:ny
+        1 <= j + o <= ny || continue
+        selectdim(S, d, j) .+= eltype(A)(w) .* selectdim(A, d, j + o)
+    end
+    return S
+end
+
+"""
+    smeared(basis, L) -> ImageBasis
+
+The image basis of the same device for an exposure during which the image
+drifts across scan by `L` [mas]: chromatic terms and shape modes averaged
+over a boxcar of length `|L|` along z. `L = 0` returns `basis` itself.
+"""
+function smeared(b::ImageBasis, L::Real)
+    offsets, weights = smear_weights(L, b.hy)
+    length(offsets) == 1 && return b
+    return ImageBasis(string(b.name, ", smeared ", round(abs(L); digits=1), " mas"), b.x0, b.hx, b.y0, b.hy,
+        _smear_last(b.terms, offsets, weights), _smear_last(b.modes, offsets, weights), b.wavenumber_range)
+end
+
 """
     image_terms!(out, basis, Δw, Δz) -> out
 
