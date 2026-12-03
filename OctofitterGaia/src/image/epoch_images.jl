@@ -122,6 +122,7 @@ struct _ImageWindow
     exposure::Float64           # s
     background::Float64         # e⁻ per sample
     background_sigma::Float64
+    floor2::Float64             # e⁻²: variance added to every sample, whatever the scene
     offset::Int                 # of its samples in `EpochImages.samples`
 end
 
@@ -154,7 +155,12 @@ row per **window** (one CCD of one transit):
     [`smeared`](@ref) by that length;
   - `background`, `background_error` [**e⁻ per sample**]: the published
     values are per pixel and second, so multiply by the exposure and the
-    pixels per sample.
+    pixels per sample;
+  - optionally `noise_floor` [e⁻ per sample]: an error of every sample of
+    the window that does not scale with the local signal, added in
+    quadrature. `model_error` is a fraction of the light *in the sample*,
+    which is nothing in the wings; what a device's basis leaves there is a
+    fraction of the source's *whole* light, and it is known before the fit.
 
 `p_bad` is the prior probability that a transit is bad, one number or one
 per transit.
@@ -199,6 +205,8 @@ function EpochImages(table, instrument::ImageInstrument; p_bad=1e-3)
     end
     # One basis per device and smear length (to the nearest mas, far inside what the image resolves).
     smear = :smear_ac in cols ? table.smear_ac : zeros(nrow)
+    floor = :noise_floor in cols ? table.noise_floor : zeros(nrow)
+    all(>=(0), floor) || throw(ArgumentError("`noise_floor` must not be negative"))
     keys_ = [(String(table.device[r]), round(Int, abs(smear[r]))) for r in 1:nrow]
     names = unique(keys_)
     bases = [smeared(instrument.bases[n], L) for (n, L) in names]
@@ -216,7 +224,7 @@ function EpochImages(table, instrument::ImageInstrument; p_bad=1e-3)
         count(isfinite, s) > 4 + instrument.nshapes || throw(ArgumentError("row $r has $(count(isfinite, s)) valid samples; drop it"))
         push!(windows, _ImageWindow(index[keys_[r]], size(s, 1), size(s, 2),
             table.sample_pos_al[r], table.sample_pos_ac[r], table.sample_size_al[r], table.sample_size_ac[r],
-            shear_al[r], shear_ac[r], table.exposure[r], table.background[r], table.background_error[r], length(samples)))
+            shear_al[r], shear_ac[r], table.exposure[r], table.background[r], table.background_error[r], floor[r]^2, length(samples)))
         append!(samples, (isfinite(v) ? Float64(v) : NaN for v in s))
         if r == nrow || table.transit[r+1] != table.transit[r]
             table.transit[r] in view(table.transit, 1:first_row-1) &&
@@ -423,7 +431,7 @@ function _image_transit_loglike(::Type{T}, d::EpochImages, t, w, z, rate, moment
                 nvalid += 1
                 _sample_vector!(uP, basis, win, i, j, ws, zs, electrons, cvecs, Val(M), Val(NM))
                 μ, m = _sample_mean(u, win.background, shape)
-                var = max(μ, zero(μ)) + ron2 + me2 * m^2
+                var = max(μ, zero(μ)) + ron2 + win.floor2 + me2 * m^2
                 varb = var + inst.bad_sigma^2 + (inst.bad_fraction * m)^2
                 u[P] = y - μ
                 acc_good += log(var)
@@ -483,7 +491,7 @@ function _window_design(d::EpochImages, iwin::Integer, ws, zs, rate, moments, sh
         u = view(U, s, :)
         _sample_vector!(u, basis, win, i, j, ws, zs, electrons, cvecs, vM, vNM)
         mean[s], m = _sample_mean(u, win.background, shape)
-        variance[s] = max(mean[s], 0.0) + inst.read_noise^2 + (inst.model_error * m)^2
+        variance[s] = max(mean[s], 0.0) + inst.read_noise^2 + win.floor2 + (inst.model_error * m)^2
     end
     return U, mean, variance
 end

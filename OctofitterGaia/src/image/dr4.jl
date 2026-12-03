@@ -34,7 +34,8 @@ const DR4_AGIS_START = 56941.12
 dr4_device(fov, row, strip, gate, oned::Bool) = string("fov", fov, "_row", row, "_af", strip, "_g", gate, oned ? "_1d" : "")
 
 """
-    dr4_epoch_images(path, source_id; devices = nothing, saturation = DR4_SATURATION, agis_only = false)
+    dr4_epoch_images(path, source_id; devices = nothing, saturation = DR4_SATURATION, agis_only = false,
+                     floor_fraction = 0.0)
         -> (; table, source, tangent_point, dropped)
 
 The epoch images of one source from an extractor file, as the table
@@ -52,11 +53,17 @@ rejects a third of them, by scan angle, so that is not the default); and
 when `devices` (the instrument's device names) does not have theirs.
 `dropped` counts them by reason.
 
+`floor_fraction` sets the table's `noise_floor`: that fraction of the
+electrons the catalogue's G flux delivers in the window's exposure, per
+sample (what the image basis leaves in the wings scales with the source's
+whole light).
+
 `source` holds the source's `gaia_source` columns and `tangent_point` is
 (`ra0`, `dec0`) [deg]. Extra columns of the table: `fov`, `row`, `strip`,
 `gate`, `transit_id`, `centroid_pos_al` and `calculated_pos_ac` (DPAC's, mas).
 """
-function dr4_epoch_images(path::AbstractString, source_id::Integer; devices=nothing, saturation=DR4_SATURATION, agis_only::Bool=false)
+function dr4_epoch_images(path::AbstractString, source_id::Integer; devices=nothing, saturation=DR4_SATURATION, agis_only::Bool=false,
+    floor_fraction::Real=0.0)
     h5open(path, "r") do f
         s, g = f["stars"], f["win"]
         ids = read(s["source_id"])
@@ -122,6 +129,7 @@ function dr4_epoch_images(path::AbstractString, source_id::Integer; devices=noth
             sample_size_ac=Float64.(col("sample_size_ac")[idx])[ok], shear_term_al=Float64.(col("shear_term_al")[idx])[ok],
             shear_term_ac=vz[ok], background=bg[ok], background_error=bge[ok],
             smear_ac=[n_ac[i] == 1 ? 0.0 : vz[i] * lines[i] for i in 1:n][ok],
+            noise_floor=(floor_fraction * source.phot_g_mean_flux .* exposure)[ok],
             fov=fov[ok], row=row[ok], strip=strip[ok], gate=gate[ok], transit_id=tid[ok],
             centroid_pos_al=col("ea_centroid_pos_al")[idx][ok], calculated_pos_ac=col("ea_calculated_pos_ac")[idx][ok])
         ra0, dec0 = col("ra0")[idx], col("dec0")[idx]
