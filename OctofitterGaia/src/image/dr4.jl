@@ -46,7 +46,7 @@ across-scan smear of each exposure, and the device name.
 
 Windows are left out when they have no geometry or epoch astrometry, a gate
 that is not single and clean, a flag for missing or eliminated samples, a
-charge injection inside, or the CCD's edge; when they are from before AGIS's
+charge injection inside, the CCD's edge or no background; when they are from before AGIS's
 time span (`DR4_AGIS_START`), where the published sample positions are wrong;
 with `agis_only`, when AGIS did not use the CCD transit (for a close pair it
 rejects a third of them, by scan angle, so that is not the default); and
@@ -82,6 +82,7 @@ function dr4_epoch_images(path::AbstractString, source_id::Integer; devices=noth
             flags=mine .& ((acq .& 0xB7) .!= 0),
             before_agis=mine .& (55197.0 .+ col("ea_obs_time_tcb") ./ 86400e9 .< DR4_AGIS_START),
             not_agis=mine .& (agis_only ? (col("ea_used_by_agis_al") .== 0) : falses(length(star))),
+            no_background=mine .& .!isfinite.(col("background")),
         )
         keep = mine .& .!reduce((a, b) -> a .| b, values(reasons))
         idx = findall(keep)
@@ -121,7 +122,7 @@ function dr4_epoch_images(path::AbstractString, source_id::Integer; devices=noth
         ok = findall(have .& enough)
         dropped = (; (k => count(v) for (k, v) in pairs(reasons))..., no_device=count(.!have), saturated=count(have .& .!enough))
         bg = Float64.(col("background")[idx]) .* pix .* exposure
-        bge = max.(Float64.(col("background_err")[idx]) .* pix .* exposure, 1.0)
+        bge = [isfinite(e) ? max(e * pix[i] * exposure[i], 1.0) : max(0.2 * abs(bg[i]), 1.0) for (i, e) in enumerate(Float64.(col("background_err")[idx]))]
         table = Table(; epoch=(55197.0 .+ tns ./ 86400e9)[ok], transit=tid[ok], scan_pos_angle=col("scan_pos_angle")[idx][ok],
             parallax_factor_al=Float64.(col("parallax_factor_al")[idx])[ok], parallax_factor_ac=Float64.(col("parallax_factor_ac")[idx])[ok],
             device=device[ok], exposure=exposure[ok], samples=samples[ok], sample_pos_al=Float64.(w0[idx])[ok],
