@@ -186,3 +186,52 @@ sys = System(
 
 See [Observable-Based Priors](@ref obs-priors) for a complete worked example, including the case of
 wrapping a radial velocity observation, where you must name the orbit explicitly.
+
+### Supported data and combining data types
+
+`ObsPriorONeil2019` wraps one observation of any of these types:
+- `RelAstromObs`;
+- `RadialVelocityObs`, which uses the RV Jacobian;
+- `GaiaDR4AstromObs`, with along-scan weights 1/σ_al²;
+- `HipparcosLegacyObs` and `TychoLegacyObs`, each contributing one catalogue-epoch
+  position, plus one velocity epoch for Hipparcos proper-motion rows;
+- `FGSEpochAstromObs`.
+
+Host-reflex data (stellar RVs and absolute astrometry) must name the orbit:
+`orbit=b`.
+
+The paper's prior is the log of **one sum** over every epoch of every data type.
+Two wrappers add two logs, which is a product of per-observation sums and a different
+prior. To combine data types, list the observations unwrapped and add a single
+[`ONeil2019Prior`](@ref):
+
+```julia
+observations = [rvs..., dr4, hip, ONeil2019Prior(rvs..., dr4, hip; orbit=(b, c))]
+```
+
+**You set the base priors.** The correction is only the paper's prior when the model
+itself has:
+- `Uniform` on `P`;
+- `Uniform` on `e`;
+- `Sine()` on `i`;
+- `Uniform` on `ω` and `Ω`;
+- a uniform `tp`. Pass `tau_jacobian=true` if you sample τ with `tp = τP + ref`.
+
+None of this is enforced.
+
+**Planet mass factor κ².** Reflex data scale with κ = m_p/(M + m_p). With
+`kappa=:drop` (the default), κ² is left out; it is a common factor whenever all the
+data are reflex. With `kappa=:keep`, κ² is applied to reflex rows. Use `:keep` when
+mixing relative astrometry with reflex data.
+
+**The tp branch.** `tp` is defined modulo P, and the Jacobian depends on which
+periastron passage is called `tp`. The code uses the row's `tp` as the model produced
+it.
+
+### Behaviour changes
+
+| version | behaviour |
+|---|---|
+| v8 | added `2 log Σ|J|`, i.e. a prior ∝ \|J\|². Used the astrometric J for RVs, the mean anomaly wrapped to [−π, π], and no σ weights. |
+| v9.0 | `log Σ|J|` (∝ \|J\|, the paper's power). Still wrapped m (to [0, 2π)), the astrometric J for RVs, and no weights. Each wrapper added its own log, so several wrappers gave a product. |
+| this release | Unwrapped m = n(t − tp). J_RV for velocity data. Weights 1/Πσ, with ϖ² on angular data, as the paper's combined prior requires. The common (GM)^{2/3} factor is dropped. Explicit `kappa=` and `tau_jacobian=`. Absolute-astrometry types are supported. `ONeil2019Prior` gives the single cross-type sum. For a single relative-astrometry observation with equal σ and epochs within one orbit of `tp`, the term differs from v9.0 only by a constant. |

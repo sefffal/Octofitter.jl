@@ -624,6 +624,15 @@ now covers RV data, not just astrometry.
   `2log|J|`, i.e. a prior ∝ |J|². The factor of 2 came from a χ²-based reference
   implementation (χ² = −2 ln L), where `−2log|J|` means `+log|J|` in the log
   density. Any fit made with the v8 observable-based prior changes.
+* **`ObsPriorONeil2019` follows the paper more closely (9.1, `feat/oneil-priors`).**
+  See [Observable Based Priors](@ref) in the priors page for the full list. In short:
+  the mean anomaly is unwrapped, m = n(t − tp), where v8/v9.0 used m mod 2π.
+  RVs use the RV Jacobian ∂(V_X,V_Y)/∂(e,P), where v8/v9.0 used the astrometric one.
+  Epochs are weighted by 1/Πσ and astrometric terms by ϖ², as in the paper's eq. for
+  combined data. Gaia DR4, Hipparcos/Tycho Legacy and HST FGS data can now be wrapped.
+  `ONeil2019Prior` combines several observations into the paper's single sum.
+  Fits made with the earlier wrapper change wherever epochs lie more than one orbit
+  from `tp`, and every fit that wraps RVs changes.
 * **`generate_from_params` on an `ObsPriorONeil2019` returns the wrapper**, not
   the bare inner likelihood. Unwrapping produced a different model — no Jacobian,
   and `obspri_<name>` renamed to `<name>` — so a chain fitted to the replicate
