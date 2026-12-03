@@ -999,6 +999,45 @@ central(f, x, i; h=1e-6) = (f(x .+ h .* (eachindex(x) .== i)) .- f(x .- h .* (ea
         @test ft[1].model .- ft[1].window_coefficients[1] ≈ μ[1] rtol = 1e-6                               # only the background is free
     end
 
+
+    # The released table: one golden-sample source's windows, as the extractor cuts them.
+    @testset "DR4 epoch images" begin
+        path = joinpath(FIXTURES, "dr4_epoch_image_fixture.h5")
+        id = 661607452450721664
+        @test OG.dr4_gate_lines.((0, 4, 9, 12)) == (4500, 16, 512, 2900) && dr4_device(1, 4, 5, 9, false) == "fov1_row4_af5_g9"
+        @test dr4_device(2, 7, 1, 0, true) == "fov2_row7_af1_g0_1d"
+        @test_throws ArgumentError dr4_epoch_images(path, 1)
+        r = dr4_epoch_images(path, id)
+        tab = r.table
+        @test r.source.source_id == id && 11 < r.source.phot_g_mean_mag < 12 && all(isfinite, r.tangent_point)
+        @test r.dropped.before_agis > 0 && all(>(OG.DR4_AGIS_START), tab.epoch)          # the two transits of September 2014 are gone
+        @test length(unique(tab.transit)) == 3 && issorted(tab.epoch)
+        @test all(issubset(OctofitterGaia.IMAGE_COLUMNS, propertynames(tab)))
+        for t in unique(tab.transit)
+            rows = findall(==(t), tab.transit)
+            @test rows == first(rows):last(rows) && allequal(tab.parallax_factor_al[rows]) && issorted(tab.strip[rows])
+        end
+        @test all(occursin.(r"^fov[12]_row[1-7]_af[1-9]_g\d+$", tab.device))
+        @test all(size(tab.samples[i]) == (18, tab.strip[i] == 1 ? 6 : 12) for i in eachindex(tab.samples))
+        @test tab.exposure ≈ OG.dr4_gate_lines.(tab.gate) .* OG.DR4_TDI_PERIOD
+        @test all(abs.(tab.smear_ac) .<= 0.18 .* OG.dr4_gate_lines.(tab.gate)) && all(>(0), tab.background_error)
+        # electrons: the windows hold the catalogue's flux for the exposure to a few per cent
+        i = findfirst(i -> tab.strip[i] == 5 && all(isfinite, tab.samples[i]), eachindex(tab.strip))
+        @test sum(tab.samples[i]) - 216 * tab.background[i] ≈ r.source.phot_g_mean_flux * tab.exposure[i] rtol = 0.15
+        # the catalogue puts the star on DPAC's own centroid and across-scan position
+        a, δ, a0, δ0 = deg2rad.((r.source.ra, r.source.dec, r.tangent_point...))
+        cosc = sin(δ0) * sin(δ) + cos(δ0) * cos(δ) * cos(a - a0)
+        Δra = cos(δ) * sin(a - a0) / cosc * 206264806.2471
+        Δdec = (cos(δ0) * sin(δ) - sin(δ0) * cos(δ) * cos(a - a0)) / cosc * 206264806.2471
+        track = catalogue_track(tab.epoch, tab.scan_pos_angle, tab.parallax_factor_al, tab.parallax_factor_ac;
+            parallax=r.source.parallax, pmra=r.source.pmra, pmdec=r.source.pmdec, ref_epoch=51544.5 + 17.5 * 365.25, Δra, Δdec)
+        med(v) = (u = sort(filter(isfinite, abs.(v))); u[(length(u)+1)÷2])
+        @test med(track.al .- tab.centroid_pos_al) < 0.3 && med(track.ac .- tab.calculated_pos_ac) < 0.05
+        # saturation: a lower threshold masks the cores, with their neighbours along scan
+        low = dr4_epoch_images(path, id; saturation=2e4).table
+        @test count(isnan, low.samples[i]) >= 5 && !any(isnan, tab.samples[i])
+        @test isempty(dr4_epoch_images(path, id; devices=Set(["nothing"])).table.epoch)
+    end
     # The blocks on the model's absolute frame: positions as `GaiaDR4AstromObs`
     # places them, velocities from the frame's own radial velocity.
     @testset "GaiaDR4RawObs" begin
