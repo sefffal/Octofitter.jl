@@ -397,29 +397,37 @@ function pp_astrom(; target=:b, ref=:A, name="astrom")
             σ_ra=fill(1.0, 4), σ_dec=fill(1.0, 4)); target, ref, name)
 end
 
-# The O'Neil et al. 2019 Jacobian, written from the paper's expression rather
-# than from the port: mean/eccentric anomalies from an independent Newton solve
-# of Kepler's equation, and the mean anomaly built as 2π(t − tp)/P. Unlike the
-# other terms in this file it deliberately differs from v1, which added
-# `2log(jac)`; the prior is ∝ |J| (eq. 36a).
-function v1_oneil_term(P_days, e, tp, epochs)
-    jac = 0.0
-    for t in epochs
-        # v1 fed an *unwrapped* `n(t − tp)` to `kepler_solver`, whose Markley
-        # branch wraps it to [−π, π] before solving, and then rebuilt the mean
-        # anomaly from the solved E. The Jacobian is not periodic in M, so the
-        # wrap is part of the definition, not an implementation detail.
-        MA = rem2pi(2π * (t - tp) / P_days, RoundNearest)
-        E = MA
-        for _ in 1:100
-            E -= (E - e * sin(E) - MA) / (1 - e * cos(E))
-        end
-        M = E - e * sin(E)
-        jac += abs(3M * (e + cos(E)) + 2 * (-2 + e^2 + e * cos(E)) * sin(E))
+# The O'Neil et al. 2019 term, written from the paper rather than from the port:
+# an independent Newton solve of Kepler's equation, the UNWRAPPED mean anomaly
+# m = 2π(t − tp)/P (∂/∂P at fixed T_o), the paper's closed forms for
+# ∂(X,Y)/∂(e,P) and ∂(V_X,V_Y)/∂(e,P) divided by (GM)^{2/3}, and weights
+# ϖ²/(σ_ra σ_dec) for astrometry, (4740.47/σ_rv)² for RVs (au/yr). The prior is
+# ∝ the SUM over epochs (and data types), so the term is the log of that sum.
+function paper_kepler(m, e)
+    E = m + e * sin(m)
+    for _ in 1:100
+        E -= (E - e * sin(E) - m) / (1 - e * cos(E))
     end
-    jac *= cbrt(P_days / 365.25) / sqrt(1 - e^2)
-    return log(jac)
+    return E
 end
+paper_Jastro(e, P, m, E) = -(cbrt(P / (2π^4)) / 6) *
+    (2 * (e^2 - 2) * sin(E) + e * (3m + sin(2E)) + 3m * cos(E)) / sqrt(1 - e^2)
+paper_Jrv(e, P, m, E) = (cbrt(π^2 / 2) / (3 * P^(5 / 3))) *
+    (sin(E) * (e^2 * cos(2E) + 3e^2 - 2) + cos(E) * (6m - 2e * sin(E))) /
+    (sqrt(1 - e^2) * (1 - e * cos(E))^3)
+# `rows` = [(epoch, weight, :astro | :rv)]; `plx` multiplies astrometric weights.
+function paper_oneil_term(P_days, e, tp, rows; plx=25.0)
+    P = P_days / 365.25
+    S = 0.0
+    for (t, w, kind) in rows
+        m = 2π * (t - tp) / P_days
+        E = paper_kepler(m, e)
+        S += kind === :astro ? plx^2 * w * abs(paper_Jastro(e, P, m, E)) :
+                               w * abs(paper_Jrv(e, P, m, E))
+    end
+    return log(S)
+end
+pp_astrom_rows(epochs=PP_EPOCHS) = [(t, 1.0, :astro) for t in epochs]
 
 # |∂(X, Y)/∂(P, e)| of the in-plane position at epoch `t`, holding `tp` fixed,
 # by central differences — up to a constant, since a ∝ P^(2/3) is used without
@@ -458,7 +466,7 @@ end
     @test_throws r"must be a `Body`" ObsPriorONeil2019(astrom; orbit=Barycentre)
 end
 
-@testset "ObsPriorONeil2019: adds exactly the paper's Jacobian" begin
+@testset "ObsPriorONeil2019: adds exactly the paper's term" begin
     astrom = pp_astrom()
     prior = ObsPriorONeil2019(astrom)
     sysw = pp_system(obs=[astrom])       # the wrapped likelihood alone
@@ -466,26 +474,25 @@ end
 
     posys = Octofitter.make_ln_like(sysw).build(Octofitter.make_arr2nt(sysw)(Float64[]))
     P_days = PlanetOrbits.period(posys, 1)
-    expected = v1_oneil_term(P_days, 0.15, 55000.0, PP_EPOCHS)
+    expected = paper_oneil_term(P_days, 0.15, 55000.0, pp_astrom_rows())
     @test isfinite(expected)
-
-    # The wrapper's contribution over the wrapped likelihood is the Jacobian.
     @test pp_lnlike(sysp) - pp_lnlike(sysw) ≈ expected rtol = 1e-9
 
-    # The Jacobian is a property of the orbit and the epochs, so wrapping a
-    # *radial-velocity* likelihood at the same epochs adds the same term. This
-    # is the collapse of v1's separate `prior-observable-rv.jl` dispatch.
+    # A stellar-reflex RV uses the RV Jacobian ∂(V_X,V_Y)/∂(e,P), weights 1/σ_v².
     rvs = RadialVelocityObs((epoch=PP_EPOCHS, rv=[10.0, -5.0, 3.0, 8.0],
         σ_rv=fill(2.0, 4)); target=:A, ref=Barycentre, name="rv")
     rvprior = ObsPriorONeil2019(rvs; orbit=:b)
     sysr = pp_system(obs=[rvs])
     sysrp = pp_system(obs=[rvprior])
-    @test pp_lnlike(sysrp) - pp_lnlike(sysr) ≈ expected rtol = 1e-9
+    rvrows = [(t, (4740.470463533348 / 2.0)^2, :rv) for t in PP_EPOCHS]
+    expected_rv = paper_oneil_term(P_days, 0.15, 55000.0, rvrows)
+    @test pp_lnlike(sysrp) - pp_lnlike(sysr) ≈ expected_rv rtol = 1e-9
+    @test !isapprox(expected_rv, expected; rtol=1e-3)   # not the astrometric kernel
 
-    # Two orbits sum, as v1's system-attached method did over every planet.
+    # Two orbits: one term per orbit.
     two = ObsPriorONeil2019(astrom; orbit=(:b, :c))
     systwo = pp_system(obs=[two])
-    expected_c = v1_oneil_term(PlanetOrbits.period(posys, 2), 0.05, 56000.0, PP_EPOCHS)
+    expected_c = paper_oneil_term(PlanetOrbits.period(posys, 2), 0.05, 56000.0, pp_astrom_rows())
     @test pp_lnlike(systwo) - pp_lnlike(sysw) ≈ expected + expected_c rtol = 1e-9
 
     # A stellar-reflex RV has no orbit of its own to inherit, and says so.
@@ -493,6 +500,114 @@ end
     @test bad.orbit === (Octofitter.BodyRefSpec{:A}(),)
     @test_throws r"not placed by any orbit" Octofitter.ln_like(
         bad, pp_ctx(pp_system(obs=[bad]), bad))
+end
+
+@testset "ONeil2019Prior: one sum over several data types" begin
+    astrom = pp_astrom()
+    rvs = RadialVelocityObs((epoch=PP_EPOCHS .+ 30, rv=[10.0, -5.0, 3.0, 8.0],
+        σ_rv=fill(2.0, 4)); target=:A, ref=Barycentre, name="rv")
+    base = pp_system(obs=[astrom, rvs])
+    posys = Octofitter.make_ln_like(base).build(Octofitter.make_arr2nt(base)(Float64[]))
+    P_days = PlanetOrbits.period(posys, 1)
+    rows = vcat(pp_astrom_rows(), [(t, (4740.470463533348 / 2.0)^2, :rv) for t in PP_EPOCHS .+ 30])
+
+    # kappa=:keep weights reflex (RV) rows by κ², relative astrometry by 1 — the
+    # consistent choice when mixing the two (and :drop warns about it).
+    comb = ONeil2019Prior(astrom, rvs; orbit=:b, kappa=:keep)
+    @test Octofitter._isprior(comb)
+    κ = 2mjup / (1.0 + 2mjup)
+    rows_k = [(t, kind === :rv ? κ^2 * w : w, kind) for (t, w, kind) in rows]
+    expected = paper_oneil_term(P_days, 0.15, 55000.0, rows_k)
+    @test pp_lnlike(pp_system(obs=[astrom, rvs, comb])) - pp_lnlike(base) ≈ expected rtol = 1e-9
+    @test_logs (:warn, r"mixes relative and host-reflex") ONeil2019Prior(astrom, rvs; orbit=:b)
+
+    # …which is the log of ONE sum, not the sum of two logs (two wrappers).
+    wrapped_pair = pp_lnlike(pp_system(obs=[ObsPriorONeil2019(astrom),
+                                            ObsPriorONeil2019(rvs; orbit=:b, kappa=:keep)])) -
+                   pp_lnlike(base)
+    @test !isapprox(wrapped_pair, expected; rtol=1e-3)
+
+    # One observation: the combined term and the wrapper add the same number.
+    single = ONeil2019Prior(astrom; orbit=:b)
+    @test pp_lnlike(pp_system(obs=[astrom, single])) - pp_lnlike(pp_system(obs=[astrom])) ≈
+          pp_lnlike(pp_system(obs=[ObsPriorONeil2019(astrom)])) - pp_lnlike(pp_system(obs=[astrom])) rtol = 1e-12
+
+    # kappa=:keep on all-reflex data is a common κ² factor: + 2 log κ exactly.
+    d_drop = pp_lnlike(pp_system(obs=[ObsPriorONeil2019(rvs; orbit=:b)]))
+    d_keep = pp_lnlike(pp_system(obs=[ObsPriorONeil2019(rvs; orbit=:b, kappa=:keep)]))
+    @test d_keep - d_drop ≈ 2log(κ) rtol = 1e-9
+
+    # tau_jacobian adds log P [days] per orbit.
+    d_tau = pp_lnlike(pp_system(obs=[ObsPriorONeil2019(rvs; orbit=:b, tau_jacobian=true)]))
+    @test d_tau - d_drop ≈ log(P_days) rtol = 1e-9
+
+    @test_throws r"kappa" ObsPriorONeil2019(rvs; orbit=:b, kappa=:half)
+end
+
+@testset "O'Neil: the mean anomaly is unwrapped (paper), not wrapped (v9.0)" begin
+    # An epoch two orbits after tp: wrapping m to [0, 2π) would change |J|.
+    astrom = pp_astrom()
+    sys = pp_system(obs=[astrom])
+    posys = Octofitter.make_ln_like(sys).build(Octofitter.make_arr2nt(sys)(Float64[]))
+    P_days = PlanetOrbits.period(posys, 1)
+    t = 55000.0 + 2.3P_days
+    a1 = RelAstromObs((epoch=[t], ra=[1.0], dec=[1.0], σ_ra=[1.0], σ_dec=[1.0]);
+                      target=:b, ref=:A, name="a1")
+    d = pp_lnlike(pp_system(obs=[ObsPriorONeil2019(a1)])) - pp_lnlike(pp_system(obs=[a1]))
+    @test d ≈ paper_oneil_term(P_days, 0.15, 55000.0, [(t, 1.0, :astro)]) rtol = 1e-9
+    mw = mod(2π * (t - 55000.0) / P_days, 2π)
+    wrapped = log(25.0^2 * abs(paper_Jastro(0.15, P_days / 365.25, mw, paper_kepler(mw, 0.15))))
+    @test !isapprox(d, wrapped; atol=0.1)
+end
+
+@testset "O'Neil Jacobians: closed forms vs ForwardDiff" begin
+    # Port of dr4-joint/src/oneil_check.jl. Units au, yr, M⊙, G = 4π².
+    orbital(e, P, t, T0, M) = begin
+        a = cbrt(M * P^2); m = 2π * (t - T0) / P; E = paper_kepler(m, e)
+        v = sqrt(4π^2 * M / a) / (1 - e * cos(E))
+        (a * (cos(E) - e), a * sqrt(1 - e^2) * sin(E), -sin(E) * v, sqrt(1 - e^2) * cos(E) * v)
+    end
+    rng = Random.Xoshiro(2)
+    worst = zeros(4)
+    for _ in 1:300
+        e = 0.9rand(rng); P = 10^(3rand(rng) - 0.5); M = 0.5 + rand(rng)
+        t = (rand(rng) - 0.5) * 8P                     # several orbits from T0 = 0
+        mp = 10^(4rand(rng) - 4) * M; κ = mp / (M + mp); ϖ = 5 + 100rand(rng)
+        Ω, ω, i = 2π * rand(rng), 2π * rand(rng), π * rand(rng)
+        A_ = cos(Ω)cos(ω) - sin(Ω)sin(ω)cos(i); B_ = sin(Ω)cos(ω) + cos(Ω)sin(ω)cos(i)
+        F_ = -cos(Ω)sin(ω) - sin(Ω)cos(ω)cos(i); G_ = -sin(Ω)sin(ω) + cos(Ω)cos(ω)cos(i)
+        m = 2π * t / P; E = Octofitter.PlanetOrbits.kepler_solver(m, e)   # wrapped E is fine
+        GM23 = cbrt((4π^2 * M)^2); GMt23 = cbrt((4π^2 * (M + mp))^2)
+        Jxy = det(Octofitter.ForwardDiff.jacobian(p -> collect(orbital(p[1], p[2], t, 0.0, M)[1:2]), [e, P]))
+        Jv = det(Octofitter.ForwardDiff.jacobian(p -> collect(orbital(p[1], p[2], t, 0.0, M)[3:4]), [e, P]))
+        # relative astrometry (x, y) = ϖ(BX + GY, AX + FY): ϖ²(BF − GA) × J_astro
+        rel(p) = (o = orbital(p[1], p[2], t, 0.0, M); ϖ .* [B_ * o[1] + G_ * o[2], A_ * o[1] + F_ * o[2]])
+        # host reflex = −κ × relative, with a from M + m_p
+        refl(p) = (o = orbital(p[1], p[2], t, 0.0, M + mp); -κ * ϖ .* [B_ * o[1] + G_ * o[2], A_ * o[1] + F_ * o[2]])
+        Ja = Octofitter._oneil_J_astro(e, P, m, E); Jr = Octofitter._oneil_J_rv(e, P, m, E)
+        worst .= max.(worst, [
+            abs(abs(Jxy / (GM23 * Ja)) - 1),
+            abs(abs(Jv / (GM23 * Jr)) - 1),
+            abs(abs(det(Octofitter.ForwardDiff.jacobian(rel, [e, P])) / (ϖ^2 * (B_ * F_ - G_ * A_) * GM23 * Ja)) - 1),
+            abs(abs(det(Octofitter.ForwardDiff.jacobian(refl, [e, P])) / (κ^2 * ϖ^2 * (B_ * F_ - G_ * A_) * GMt23 * Ja)) - 1)])
+    end
+    @test worst[1] < 1e-9      # J_astro (eq. 36a)
+    @test worst[2] < 1e-9      # J_RV
+    @test worst[3] < 1e-8      # relative-astrometry limit
+    @test worst[4] < 1e-8      # host reflex: κ² ϖ² × the same Jacobian
+end
+
+@testset "O'Neil design extraction: Gaia DR4 rows" begin
+    n = 12
+    ψ = range(0, 4pi, length=n)
+    scans = Table(epoch=collect(range(57389.0, 59000.0, length=n)), scan_pos_angle=rad2deg.(ψ),
+        parallax_factor_al=cos.(ψ), centroid_pos_al=zeros(n), centroid_pos_error_al=fill(0.2, n))
+    A = Octofitter.Body(name="A", variables=@variables begin mass = 1.0 end)
+    dr4 = GaiaDR4AstromObs(scans; target=Photocentre(:G, (A,)), ref=Barycentre, name="GaiaDR4")
+    D = Octofitter._oneil_epochs(dr4, (Octofitter.BodyRefSpec{:b}(),))
+    @test D.t == scans.epoch
+    @test all(≈(25.0), D.w)            # 1/σ_al²
+    @test all(D.angular) && all(D.reflex) && !any(D.vel)
 end
 
 @testset "ObsPriorONeil2019: the prior is |J|, not a power of it" begin

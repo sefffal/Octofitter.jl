@@ -111,8 +111,6 @@ include("likelihoods/relative-astrometry.jl")
 include("likelihoods/radial-velocity.jl")
 include("likelihoods/photometry.jl")
 include("likelihoods/priors-dynamical.jl")
-# Wraps the likelihoods above, so it comes after both.
-include("likelihoods/prior-observable.jl")
 include("likelihoods/gaia-dr4.jl")
 include("likelihoods/hipparcos-iad.jl")
 include("likelihoods/hipparcos-obs.jl")
@@ -124,6 +122,8 @@ include("likelihoods/hgca-compat.jl")
 # HST FGS epoch astrometry. Uses the `skypath.jl` / `sky-offset.jl` front-ends
 # and the DR3 metadata pulled in by the Gaia likelihoods above.
 include("likelihoods/fgs-pickle.jl")
+# O'Neil 2019 priors dispatch on every likelihood above, so they come last.
+include("likelihoods/prior-observable.jl")
 
 include("logdensitymodel.jl")
 include("chains.jl")

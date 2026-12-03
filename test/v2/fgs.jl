@@ -136,3 +136,17 @@ end
         @test lp[1] != lp[2]   # the companion reaches the likelihood
     end
 end
+
+@testset "O'Neil design: FGS normal points" begin
+    path = joinpath(FGS_PRODUCT_DIR, first(FGS_PRODUCTS))
+    if !isfile(path)
+        @info "skipping FGS O'Neil design test: $path not found"
+    else
+        A = Octofitter.Body(name="A", variables=@variables begin mass = 1.0 end)
+        obs = FGSEpochAstromObs(path; host=A, name="FGS")
+        D = Octofitter._oneil_epochs(obs, (Octofitter.BodyRefSpec{:b}(),))
+        @test D.t == obs.table.epoch
+        @test D.w ≈ 1 ./ (obs.table.σ_x .* obs.table.σ_y)
+        @test all(D.angular) && all(D.reflex) && !any(D.vel)
+    end
+end

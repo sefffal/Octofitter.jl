@@ -250,3 +250,17 @@ end
     @test Matrix(o4.Σ)[3:4, 3:4] ≈ [r3.hip_cov_pmra_pmra r3.hip_cov_pmra_pmdec; r3.hip_cov_pmra_pmdec r3.hip_cov_pmdec_pmdec] .+
         [r3.frame_pm_var_aa r3.frame_pm_var_ad; r3.frame_pm_var_ad r3.frame_pm_var_dd]
 end
+
+@testset "O'Neil design: catalogue position (and pm) epochs" begin
+    spec = (Octofitter.BodyRefSpec{:b}(),)
+    obs = HipparcosLegacyObs(hl_row(); target=:A, kG=HL_KG, iad=HL_IAD, pm_rows=false)
+    D = Octofitter._oneil_epochs(obs, spec)
+    @test D.t == [obs.epoch_datum] && D.vel == [false]
+    @test only(D.w) ≈ 1 / sqrt(det(Matrix(obs.Σ)[1:2, 1:2]))
+    obs4 = HipparcosLegacyObs(hl_row(); target=:A, kG=HL_KG, iad=HL_IAD, pm_rows=true)
+    D4 = Octofitter._oneil_epochs(obs4, spec)
+    @test D4.t == fill(Octofitter.hipparcos_catalog_epoch_mjd, 2)
+    @test D4.vel == [false, true]                          # position, then proper motion
+    @test D4.w[2] ≈ 1 / sqrt(det(Matrix(obs4.Σ)[3:4, 3:4]))
+    @test all(D4.angular) && all(D4.reflex)
+end
