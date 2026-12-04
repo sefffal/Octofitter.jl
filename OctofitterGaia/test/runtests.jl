@@ -913,11 +913,11 @@ central(f, x, i; h=1e-6) = (f(x .+ h .* (eachindex(x) .== i)) .- f(x .- h .* (ea
             take(n) = (v = p[o+1:o+n]; o += n; v)
             return reshape(take(4), 2, 2), reshape(take(4), 2, 2), take(2), reshape(take(12), 6, 2), Tuple(take(nshape)), take(1)[1], Tuple(take(2))
         end
-        # (the last with a noise floor per window)
+        # (the last with a noise floor, per window in one and per sample in the other)
         for (i2, pb, shape, fl) in ((inst, 1e-3, (0.3, -0.2), 0.0), (ImageInstrument(inst; bad_sigma=5.0, bad_fraction=0.002, model_error=0.004), 0.5, (0.3,), 0.0),
             (inst, 0.0, (), 0.0), (ImageInstrument(inst; nshapes=0), 1e-3, (), 0.0), (ImageInstrument(inst; window_shape_sigma=0.3), 1e-3, (0.1, 0.1, 0.1), 0.0),
             (ImageInstrument(inst; model_error=0.01), 1e-3, (0.3,), 40.0))
-            d2 = EpochImages(Table(table(2:2, 1:2; samples=(k, t) -> (s = Float64.(tr.samples[:, :, k, t]); s[3:5, 2k] .= NaN; s)); noise_floor=[fl, 2fl]), i2; p_bad=pb)
+            d2 = EpochImages(Table(table(2:2, 1:2; samples=(k, t) -> (s = Float64.(tr.samples[:, :, k, t]); s[3:5, 2k] .= NaN; s)); noise_floor=Any[fl, fl .* (1 .+ 0.1 .* (axes(tr.samples, 1) .+ axes(tr.samples, 2)'))]), i2; p_bad=pb)
             p0 = pack(w .+ [0.0 0.2; 0.3 0.1], z .+ [1.0 0.0; -2.0 0.5], rate, mom, shape, 1.02, (0.2, 4.0))
             fref(p) = (v = unpack(p, length(shape)); first(image_transit_loglike(d2, 1, v[1:4]...; shape=v[5], flux_scale=v[6], jitter=v[7], buf)))
             fdual(p) = (v = unpack(p, length(shape)); image_transit_loglike_dual(d2, 1, v[1:4]...; shape=v[5], flux_scale=v[6], jitter=v[7], buf))
@@ -994,6 +994,13 @@ central(f, x, i; h=1e-6) = (f(x .+ h .* (eachindex(x) .== i)) .- f(x .- h .* (ea
         @test first(image_transit_loglike(EpochImages(Table(table(1:1); noise_floor=zeros(nccd)), inst), 1, scene(1)...)) ==
               first(image_transit_loglike(EpochImages(table(1:1), inst), 1, scene(1)...))
         @test_throws ArgumentError EpochImages(Table(table(1:1); noise_floor=fill(-1.0, nccd)), inst)
+        # ... or per sample
+        smp = table(1:1).samples
+        per = Any[k == 1 ? 10.0 .* reshape(1:length(smp[k]), size(smp[k])) : 30.0 for k in 1:nccd]
+        dps = EpochImages(Table(table(1:1); noise_floor=per), inst)
+        @test image_transit_fit(dps, 1, scene(1)...)[1].variance ≈ image_transit_fit(data, 1, scene(1)...)[1].variance .+ per[1] .^ 2
+        @test image_transit_fit(dps, 1, scene(1)...)[2].variance ≈ image_transit_fit(dfl, 1, scene(1)...)[2].variance
+        @test_throws ArgumentError EpochImages(Table(table(1:1); noise_floor=Any[k == 1 ? zeros(2, 2) : 0.0 for k in 1:nccd]), inst)
 
         # the fitted scene: the marginalised modes at their conditional mean
         fits = image_transit_fit(data, 1, scene(1)...)

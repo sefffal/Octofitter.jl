@@ -282,7 +282,7 @@ function _image_transit_adjoint!(gw, gz, grate, gmoments, gshape, d::EpochImages
                 nvalid += 1
                 _sample_vector!(uP, basis, win, i, j, ws, zs, electrons, cvecs, Val(M), Val(NM))
                 μ, m = _sample_mean(u, win.background, shp)
-                var = max(μ, 0.0) + ron2 + win.floor2 + me2 * m^2
+                var = max(μ, 0.0) + ron2 + d.floor2[win.offset+1+i+j*win.n_al] + me2 * m^2
                 varb = var + bs2 + bf2 * m^2
                 u[P] = y - μ
                 J1 += log(var)
@@ -382,7 +382,7 @@ function _image_transit_adjoint!(gw, gz, grate, gmoments, gshape, d::EpochImages
                         u[4+m] = shapes[m]
                     end
                     μ, m = _sample_mean(u, win.background, shp)
-                    var = max(μ, 0.0) + ron2 + win.floor2 + me2 * m^2
+                    var = max(μ, 0.0) + ron2 + d.floor2[win.offset+1+i+j*win.n_al] + me2 * m^2
                     varb = var + bs2 + bf2 * m^2
                     u[P] = y - μ
                     # adjoints of the sample's vector and of its two variances
