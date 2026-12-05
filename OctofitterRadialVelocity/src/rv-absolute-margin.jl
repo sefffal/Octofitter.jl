@@ -37,6 +37,13 @@ Additionally, a gaussian process is not supported with the analytical marginaliz
 !!! note
     If you don't supply a `variables` argument, the detault priors are `jitter ~ LogUniform(0.001, 100)`
 
+!!! warning "Changed in OctofitterRadialVelocity 8.1.2"
+    Releases 8.0.0–8.1.1 returned twice the zero-point-marginalized log-likelihood
+    (plus a constant), so each RV point was counted twice: posteriors were too narrow
+    along directions the RVs constrain, and the RVs were over-weighted in joint models.
+    From 8.1.2 the likelihood is correctly normalized, so posteriors from models using
+    it will widen on upgrade. See Octofitter.jl issue #174.
+
 """
 struct MarginalizedStarAbsoluteRVObs{TTable<:Table,TF} <: Octofitter.AbstractObs
     table::TTable
@@ -164,7 +171,21 @@ function Octofitter.ln_like(
         # RV residual calculation: measured RV - model
         resid .= rvs .- rv_model_buf
         
-        # Marginalize out the instrument zero point using math from the Orvara paper
+        # Marginalize out the instrument zero point γ under a flat prior,
+        # following the Orvara paper (Brandt et al. 2021). With residuals rᵢ
+        # (data − model) and variances varᵢ,
+        #
+        #   A = Σ 1/varᵢ,   B = −2 Σ rᵢ/varᵢ,   C = Σ rᵢ²/varᵢ
+        #
+        # so that Σ (rᵢ − γ)²/varᵢ = A γ² + B γ + C. Integrating over γ ∈ ℝ
+        # gives the normalized marginal log-likelihood
+        #
+        #   log ∫ L(γ) dγ = −½ Σ log(2π varᵢ) − C/2 + B²/(8A) + ½log(2π) − ½log A
+        #
+        # Releases 8.0.0–8.1.1 computed `−Σ log(2π varᵢ) + B²/(4A) − C − log A`,
+        # which is exactly 2·(the above) − log(2π): every RV point was counted
+        # twice. Fixed in 8.1.2 (Octofitter.jl#174), matching v9's
+        # `MarginalizedRVObs`.
         A = zero(T)
         B = zero(T)
         C = zero(T)
@@ -175,10 +196,10 @@ function Octofitter.ln_like(
             A += 1/var
             B -= 2resid[i_epoch]/var
             C += resid[i_epoch]^2/var
-            # Penalize RV likelihood by total variance 
-            ll -= log(2π*var) #  ll += log(1/var)
+            # Penalize RV likelihood by total variance
+            ll -= log(2π*var) / 2
         end
-        ll -= -B^2 / (4A) + C + log(A)
+        ll += B^2 / (8A) - C / 2 + log(2π) / 2 - log(A) / 2
     end
 
     return ll
