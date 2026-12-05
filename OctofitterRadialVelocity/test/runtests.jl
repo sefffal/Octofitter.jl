@@ -51,6 +51,33 @@ using Random
 
         # Test that subsetting is not supported (analytical marginalization couples all obs)
         @test_throws ErrorException Octofitter.likeobj_from_epoch_subset(rvlike, 1:1)
+
+        # The log-likelihood must equal the normalized flat-prior marginal over the
+        # zero point (Octofitter.jl#174: 8.0.0–8.1.1 returned 2× this − log 2π).
+        @testset "normalized zero-point marginal" begin
+            rng = Xoshiro(1); n = 8
+            epochs = 58000.0 .+ 100 .* (1:n)
+            σ = 3.0 .+ rand(rng, n)
+            rv = 25.0 .+ σ .* randn(rng, n)
+            obs = MarginalizedStarAbsoluteRVObs(
+                Table(; epoch=epochs, rv, σ_rv=σ); name="inst",
+                variables=@variables begin
+                    jitter ~ LogUniform(0.1, 100)
+                end
+            )
+            θ_system = (; plx=10.0, planets=(;))   # no planets: model RV is zero
+            function brute_force(jitter)
+                v = σ .^ 2 .+ jitter^2
+                γ = range(-200.0, 250.0; length=450_001)
+                lp = [sum(logpdf.(Normal.(g, sqrt.(v)), rv)) for g in γ]
+                m = maximum(lp)
+                return m + log(step(γ) * sum(exp.(lp .- m)))
+            end
+            for j in (1.0, 2.0, 5.0)
+                ctx = Octofitter.SystemObservationContext(θ_system, (; jitter=j), (), (), 0)
+                @test Octofitter.ln_like(obs, ctx) ≈ brute_force(j) rtol = 1e-8
+            end
+        end
     end
 
     @testset "PlanetRelativeRVLikelihood" begin
