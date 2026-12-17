@@ -27,7 +27,6 @@ using Distributions
 using CairoMakie
 using CSV, DataFrames
 using Statistics
-using Random
 using Pigeons
 ```
 
@@ -70,6 +69,8 @@ The columns are:
 | `centroid_pos_al` | mas | Along-scan centroid offset from the reference point |
 | `centroid_pos_error_al` | mas | Formal along-scan centroid uncertainty |
 | `ipd_error_al` | mas | Image parameter determination uncertainty |
+| `sub_pixel_coord` | pix | Where in a pixel the image centre fell, along scan |
+| `g_mag` | mag | G magnitude of the transit |
 | `parallax_factor_al` | — | Along-scan parallax factor (one value per transit) |
 | `used_by_agis_al` | bool | Whether this CCD observation was used in the astrometric solution |
 | `outlier_flag` | 0/1 | `0` where `used_by_agis_al` is true; `GaiaDR4AstromObs` skips rows with `outlier_flag > 0` |
@@ -93,85 +94,13 @@ AF1–AF9). These are taken seconds apart, so for orbit fitting they carry essen
 same astrometric information but are *not* statistically independent — their errors share
 attitude and calibration systematics.
 
-We therefore collapse each transit down to a single measurement. The reduction we
-recommend is the **bootstrap reduction** below: drop the CCD observations not used by
-AGIS, take the per-transit median along-scan position, and estimate its uncertainty by
-bootstrap-resampling the CCD observations within the transit, floored at the IPD
-uncertainty divided by `sqrt(N_CCD)`.
-
-This is deliberately *not* a built-in Octofitter function. The choice of reduction is a
-modelling decision that belongs to you and should be visible in your script, so copy
-these two functions in and adjust them if your data warrant it:
+We therefore collapse each transit down to a single measurement, with
+[`reduce_dr4_transits`](@ref):
 
 ```julia
-"CCD-level table filtered to AGIS-used rows, as a DataFrame."
-load_dr4_ccd(path) =
-    subset(CSV.read(path, DataFrame, comment="#"), :used_by_agis_al)
+transit_level_data = reduce_dr4_transits(ccd)
 
-"""
-    reduce_transits(ccd; n_boot=256) -> Dict{Int64,DataFrame}
-
-Collapse the CCD-level table to one row per transit for each source. RNG is
-seeded from the source_id and transits are processed in sorted order, so the
-reduction is fully deterministic.
-"""
-function reduce_transits(ccd::DataFrame; n_boot::Int=256)
-    out = Dict{Int64,DataFrame}()
-    for src in groupby(ccd, :source_id)
-        sid = src.source_id[1]
-        rng = Xoshiro(sid)
-        rows = NamedTuple[]
-        for tr in groupby(sort(DataFrame(src), :transit_id), :transit_id)
-            pos = collect(Float64, tr.centroid_pos_al)
-            n = length(pos)
-            med = median(pos)
-            floor_err = median(tr.ipd_error_al) / sqrt(n)
-            if n == 1
-                err = tr.ipd_error_al[1]
-            else
-                meds = [median(rand(rng, pos, n)) for _ in 1:n_boot]
-                err = max(std(meds), floor_err)
-            end
-            push!(rows, (;
-                transit_id=tr.transit_id[1],
-                epoch=mean(tr.epoch),
-                scan_pos_angle=tr.scan_pos_angle[1],
-                parallax_factor_al=tr.parallax_factor_al[1],
-                centroid_pos_al=med,
-                centroid_pos_error_al=err,
-                n_ccd=n))
-        end
-        out[sid] = DataFrame(rows)
-    end
-    return out
-end
-```
-
-What each piece does:
-
-* **`load_dr4_ccd`** reads the CSV and keeps only the rows AGIS itself used
-  (`used_by_agis_al`), which is Gaia's own outlier rejection at CCD level.
-* **the median** of `centroid_pos_al` within a transit is the transit's along-scan
-  position — robust to the one or two CCD windows that go bad in a transit.
-* **the uncertainty** is the standard deviation of `n_boot` bootstrap-resampled medians:
-  it measures the actual scatter of the CCD observations rather than trusting the formal
-  per-CCD error, and so credits the averaging when the CCDs agree.
-* **the floor** `median(ipd_error_al) / sqrt(n)` keeps a transit whose CCDs happen to
-  agree very closely from being assigned an implausibly small error bar.
-* **`scan_pos_angle` and `parallax_factor_al`** are taken from the first CCD row: both
-  are per-transit quantities in the pre-release. `parallax_factor_al` is literally one
-  value per transit; `scan_pos_angle` drifts by at most ~0.002° (a few arcseconds)
-  across the ~45 s a transit takes to cross the focal plane, which moves the projected
-  abscissa by ≲0.004 mas — an order of magnitude below the per-transit precision.
-* **determinism**: the RNG is seeded from the `source_id` and transits are visited in
-  sorted `transit_id` order, so re-running the script reproduces the same error bars
-  exactly, and two different sources never share a random stream.
-
-```julia
-transit_level_data = reduce_transits(load_dr4_ccd(
-    joinpath(@__DIR__, "gaia4_epoch_astrometry.csv")))[GAIA4_SOURCE_ID]
-
-println("$(nrow(transit_level_data)) transits over ",
+println("$(length(transit_level_data)) transits over ",
         round((maximum(transit_level_data.epoch) - minimum(transit_level_data.epoch))/365.25, digits=2),
         " yr")
 ```
@@ -179,23 +108,75 @@ println("$(nrow(transit_level_data)) transits over ",
 For Gaia-4 this leaves **93 transits** spanning MJD 57038.6 – 58843.2 (4.94 yr, a bit
 over three orbits at the published 571 day period).
 
-!!! note "What this binning does and does not model"
-    The bootstrap error bar measures the *observed* scatter of the CCD observations
-    within a transit. What it still does not model is the correlated
-    attitude/calibration component shared *within* a transit, which no within-transit
-    statistic can see. As always with pre-release data, check that your conclusions are
-    not sensitive to the choice of reduction before publishing them — for instance by
-    re-running with `n_boot` doubled, or against the per-CCD formal errors, and
-    confirming the posterior does not move.
+It takes the table of one source, either flattened as here or as the archive publishes it
+(one row per transit, with arrays of 10 CCD values), and does three things:
+
+* **It keeps the CCD observations AGIS used** (`used_by_agis_al`), which is Gaia's own
+  outlier rejection at CCD level.
+* **It takes the location of a Student-t distribution** (three degrees of freedom) through
+  each transit's centroids. The centroids are heavy-tailed, so a plain mean will not do.
+  The Student-t location is as robust as a median to the one or two CCD windows that go
+  bad in a transit, and about 10% less noisy. Its scale combines the formal per-CCD errors
+  with one extra scatter for the star, fitted to all its transits together.
+* **It fits and removes a sub-pixel sinusoid.** Bright stars keep an error that repeats
+  with the position of the image centre within a pixel. For saturated stars, G ≲ 6, its
+  amplitude is typically 0.2–0.5 mas in every CCD centroid, larger than the signal of
+  most planets. `reduce_dr4_transits` fits one sine and one cosine in each of Gaia's two
+  fields of view. It uses only the differences between the CCDs of a transit. A companion
+  moves all of those together, so this fit cannot absorb an orbit.
+
+There is no magnitude threshold: every star gets the same treatment, and for a faint one
+the fitted amplitude comes out near zero. To see yours:
+
+```julia
+unique((fov=r.fov, sin=r.subpixel_sin_ref, cos=r.subpixel_cos_ref) for r in transit_level_data)  # mas
+```
+
+Gaia-4, at G = 11.9, gives amplitudes of 0.02–0.03 mas.
+
+`scan_pos_angle` is averaged over the transit. It drifts by at most ~0.002° (a few
+arcseconds) across the ~45 s a transit takes to cross the focal plane, which moves the
+projected abscissa by ≲0.004 mas.
+
+!!! note "What this reduction does and does not model"
+    The error bars describe the scatter of the CCD observations *within* a transit. They
+    cannot include what all the CCDs of a transit share, such as the attitude error, so
+    keep the `astrometric_jitter` parameter below. As always with pre-release data, check
+    that your conclusions are not sensitive to the reduction before publishing them, for
+    instance by re-running with `reduce_dr4_transits(ccd; nu=10)`, or with
+    `subpixel=false` for a faint star.
+
+### [Two calibration terms in the fit](@id dr4-prerelease-calibration)
+
+Given a table from `reduce_dr4_transits`, [`GaiaDR4AstromObs`](@ref) includes two
+calibration terms in the model by default:
+
+| Term | Variables | What it is |
+|---|---|---|
+| Field-of-view offsets (`fov_offsets`) | `fov_common_mas`, `fov_diff_mas` | A constant along-scan offset in each of Gaia's two fields of view, as their mean and their difference (following − preceding). It depends on magnitude and colour, and is largest for bright stars. |
+| Sub-pixel sinusoid (`subpixel`) | `subpixel_sin_fov1`, `subpixel_cos_fov1`, `subpixel_sin_fov2`, `subpixel_cos_fov2` | The coefficients fitted above. Sampling them carries their uncertainty into your orbit instead of trusting the fitted values. |
+
+If you leave out the observation's `variables`, these six and an `astrometric_jitter` are
+added for you. **If you write the block yourself, it replaces the default one**, and you
+add the lines by hand, as the examples on this page do. Leaving them out is an error that
+prints the lines to paste. Pass `fov_offsets=false` or `subpixel=false` to leave a term
+out of the model.
+
+[`dr4_fov_offset_prior`](@ref) gives the priors of the field-of-view offsets from the
+star's G magnitude, and its BP−RP colour if you have it. For a bright star pass the
+colour, as the offsets depend on it: `bp_rp=` to `dr4_fov_offset_prior`, or to
+`GaiaDR4AstromObs` if you use the default variables.
 
 ## Building the likelihood
 
 The astrometric nuisance parameters live in the likelihood's own `@variables` block. The
 frame zero-point offsets (`ra_offset_mas`, `dec_offset_mas`) absorb the difference between
 the DR3 catalogue position and the DR4 frame, and `pmra`/`pmdec` are the barycentre's
-proper motion.
+proper motion. The last six lines are the [calibration terms](@ref dr4-prerelease-calibration).
 
 ```julia
+fov_prior = dr4_fov_offset_prior(11.91)   # Gaia-4's G magnitude
+
 gaia_obs = GaiaDR4AstromObs(
     transit_level_data,
     target = Photocentre,   # what the catalogue source is: the blended, flux-weighted point
@@ -208,6 +189,12 @@ gaia_obs = GaiaDR4AstromObs(
         pmra  ~ Uniform(-1000, 1000)                   # mas/yr
         pmdec ~ Uniform(-1000, 1000)
         ref_epoch = $REF_EPOCH_MJD
+        fov_common_mas ~ fov_prior.common               # mas
+        fov_diff_mas   ~ fov_prior.diff
+        subpixel_sin_fov1 ~ Normal(0, 1)
+        subpixel_cos_fov1 ~ Normal(0, 1)
+        subpixel_sin_fov2 ~ Normal(0, 1)
+        subpixel_cos_fov2 ~ Normal(0, 1)
     end
 )
 
@@ -308,6 +295,12 @@ gaia_obs = GaiaDR4AstromObs(
     name="GaiaDR4",
     variables=@variables begin
         astrometric_jitter ~ LogUniform(0.00001, 10)
+        fov_common_mas ~ fov_prior.common
+        fov_diff_mas   ~ fov_prior.diff
+        subpixel_sin_fov1 ~ Normal(0, 1)
+        subpixel_cos_fov1 ~ Normal(0, 1)
+        subpixel_sin_fov2 ~ Normal(0, 1)
+        subpixel_cos_fov2 ~ Normal(0, 1)
         # The reference-point motion now comes from the system block:
         ra_offset_mas  = system.bary_ra_offset_mas
         dec_offset_mas = system.bary_dec_offset_mas
@@ -349,7 +342,8 @@ here but not for a nearby wide binary. Priors on the anchored variables transfer
 volume factor 1 (see [`AnchoredFrame`](@ref)'s docstring for the Jacobian).
 
 Starting values follow the sampled names — `plx_A = sol.parallax, pmra_A = sol.pmra, …`
-instead of `plx`, and the observation block now needs only `astrometric_jitter`. What
+instead of `plx`, and the observation block now needs only `astrometric_jitter` and the
+calibration terms. What
 anchoring does *not* buy is a licence to pin: `sol.parallax` is still a single-star fit
 that the very orbit you are fitting can bias, so it makes a starting point, not a tight
 prior.
@@ -407,9 +401,8 @@ gaia_obs = GaiaDR4AstromObs(
     ref    = Barycentre,
     name   = "GaiaDR4",
     tangent_point = (RA0, DEC0),
-    variables = @variables begin
-        astrometric_jitter ~ LogUniform(0.00001, 10)   # mas; nothing else lives here now
-    end
+    # No `variables`: with the reference point in the system block, the default ones
+    # (`astrometric_jitter` and the calibration terms) are all this observation needs.
 )
 
 sys = System(
@@ -686,23 +679,21 @@ to disagree far more.
 ## [Other pre-released sources](@id dr4-prerelease-others)
 
 Two more of the twelve pre-released sources are shipped with the documentation as CSVs
-in the same format, so the code above runs on them unchanged — only the file name and
-`source_id` differ:
+in the same format, so the code above runs on them unchanged — only the file name,
+`source_id` and G magnitude differ:
 
 ```julia
-const BH3_SOURCE_ID = 4318465066420528000
-bh3 = reduce_transits(load_dr4_ccd(
-    joinpath(@__DIR__, "gaia_bh3_epoch_astrometry.csv")))[BH3_SOURCE_ID]
+bh3 = reduce_dr4_transits(CSV.read(
+    joinpath(@__DIR__, "gaia_bh3_epoch_astrometry.csv"), DataFrame, comment="#"))
 
-const HD114762_SOURCE_ID = 3937211745905473024
-hd114762 = reduce_transits(load_dr4_ccd(
-    joinpath(@__DIR__, "hd114762_epoch_astrometry.csv")))[HD114762_SOURCE_ID]
+hd114762 = reduce_dr4_transits(CSV.read(
+    joinpath(@__DIR__, "hd114762_epoch_astrometry.csv"), DataFrame, comment="#"))
 ```
 
 **Gaia BH3** (`4318465066420528000`, α = 294.82785°, δ = +14.93092°, G = 11.23) is the
 nearby dormant black hole of Gaia Collaboration et al. (2024): a ~33 M⊙ companion to a
 metal-poor giant on a ~11.6 yr orbit. The pre-release gives 631 usable CCD observations
-over 64 transits; after `reduce_transits` that is **63 transits** spanning MJD 56957.6 –
+over 64 transits; after `reduce_dr4_transits` that is **63 transits** spanning MJD 56957.6 –
 58818.6 (5.10 yr), which is only about half an orbital period — a good example of a
 system where the orbit is *not* closed by the DR4 baseline alone, where the priors on
 `a` and `mass` matter, and where
@@ -737,11 +728,13 @@ this step should disappear.
 
 The pre-release VOTABLE stores **one row per transit**, with several columns holding
 *arrays* of 10 values — the SM sample followed by AF1–AF9. `obs_time_tcb`,
-`scan_pos_angle`, `centroid_pos_al`, `centroid_pos_error_al`, `ipd_error_al` and
-`used_by_agis_al` are all array-valued, while `parallax_factor_al`, `ra0` and `dec0` are
-per-transit scalars.
+`scan_pos_angle`, `centroid_pos_al`, `centroid_pos_error_al`, `ipd_error_al`,
+`sub_pixel_coord` and `used_by_agis_al` are all array-valued, while `parallax_factor_al`,
+`g_mag`, `ra0` and `dec0` are per-transit scalars.
 
-To get the flat, one-row-per-CCD-observation table Octofitter expects:
+`reduce_dr4_transits` reads that form as it is, once you have selected the rows of one
+source. The CSVs on this page hold the same data as a flat table with one row per CCD
+observation, made as follows:
 
 1. Select the rows for your `source_id`.
 2. Flatten the array-valued columns, broadcasting the per-transit scalars across the

@@ -38,14 +38,60 @@
 # instead (`_dr4_project`), and its parallax is its own (`_dr4_source_plx`).
 # ---------------------------------------------------
 
+# The sub-pixel sinusoid's part of the likelihood, from the columns
+# `reduce_dr4_transits` adds. `design[c]` is the change of every abscissa per
+# unit change of coefficient `c`, `ref` the coefficients already removed from
+# the abscissae, and `score`/`info` the within-transit log-likelihood about
+# them, summed over the kept transits: `score ⋅ d - d' info d / 2` at `ref + d`.
+struct _DR4SubpixelTerms
+    design::NTuple{4,Vector{Float64}}
+    ref::SVector{4,Float64}
+    score::SVector{4,Float64}
+    info::SMatrix{4,4,Float64,16}
+end
+_DR4SubpixelTerms() = _DR4SubpixelTerms(ntuple(_ -> Float64[], 4),
+    zero(SVector{4,Float64}), zero(SVector{4,Float64}), zero(SMatrix{4,4,Float64,16}))
+
+function _DR4SubpixelTerms(table, fov, w)
+    on(f, col) = Float64[fov[i] == f ? col[i] : 0.0 for i in eachindex(fov)]
+    function refcoef(f, col)
+        v = unique(col[i] for i in eachindex(fov) if fov[i] == f)
+        length(v) <= 1 || error("GaiaDR4AstromObs: the table's sub-pixel reference " *
+            "coefficients vary within a field of view, so it joins separate reductions. " *
+            "Reduce all of a source's CCD observations together.")
+        return isempty(v) ? 0.0 : Float64(v[1])
+    end
+    tot(f, col) = sum(w[i] * col[i] for i in eachindex(fov) if fov[i] == f; init=0.0)
+    t = table
+    score(f) = (tot(f, t.subpixel_score_sin), tot(f, t.subpixel_score_cos))
+    ss1, sc1, cc1 = tot(1, t.subpixel_info_ss), tot(1, t.subpixel_info_sc), tot(1, t.subpixel_info_cc)
+    ss2, sc2, cc2 = tot(2, t.subpixel_info_ss), tot(2, t.subpixel_info_sc), tot(2, t.subpixel_info_cc)
+    return _DR4SubpixelTerms(
+        (on(1, t.subpixel_sin), on(1, t.subpixel_cos), on(2, t.subpixel_sin), on(2, t.subpixel_cos)),
+        SVector(refcoef(1, t.subpixel_sin_ref), refcoef(1, t.subpixel_cos_ref),
+            refcoef(2, t.subpixel_sin_ref), refcoef(2, t.subpixel_cos_ref)),
+        SVector(score(1)..., score(2)...),
+        @SMatrix [ss1 sc1 0.0 0.0; sc1 cc1 0.0 0.0; 0.0 0.0 ss2 sc2; 0.0 0.0 sc2 cc2])
+end
+
 """
     GaiaDR4AstromObs(data; target=Photocentre, ref=Barycentre, name="GaiaDR4",
-                     detrend=false, tangent_point=nothing, variables=…)
+                     detrend=false, tangent_point=nothing,
+                     fov_offsets=true, subpixel=true, G=nothing, bp_rp=nothing,
+                     variables=nothing)
 
 Gaia DR4 individual (epoch) astrometry: one along-scan abscissa per
 transit.
 
-`data` needs `:epoch` [MJD], `:scan_pos_angle` ψ [**degrees**],
+Make `data` from the archive's per-CCD table with
+[`reduce_dr4_transits`](@ref), which also supplies what the two bright-star
+calibration terms below need:
+
+```julia
+GaiaDR4AstromObs(reduce_dr4_transits(ccd); bp_rp=0.8)
+```
+
+In general `data` needs `:epoch` [MJD], `:scan_pos_angle` ψ [**degrees**],
 `:parallax_factor_al` [dimensionless], `:centroid_pos_al` [mas] and
 `:centroid_pos_error_al` [mas]; an `:outlier_flag` column is honoured if
 present. The DR4 epoch-astrometry table's `:ra0`/`:dec0` columns [deg] —
@@ -183,7 +229,62 @@ and proper motion — this observation's variables, or the system's frame
 under an absolute frame — describe the *photocentre* rather than the
 barycentre.
 
+# Bright-star calibration terms
+
+Two terms that Gaia's calibration leaves in the abscissae are modelled along
+with the orbit. Both matter for stars brighter than G ≈ 6–7 and cost a faint
+star nothing. Both are on by default for a table made by
+[`reduce_dr4_transits`](@ref), and off for one without the columns they need
+(a simulation, or a reduction of your own). `fov_offsets=true` or
+`subpixel=true` on such a table is an error.
+
+**Field-of-view offsets** (`fov_offsets`, needs a `fov` column of 1s and 2s).
+A constant along-scan offset per field of view,
+
+    w += fov_common_mas ± fov_diff_mas / 2      (+ for fov 2, − for fov 1)
+
+**Sub-pixel sinusoid** (`subpixel`, needs the `subpixel_…` columns). The
+periodic error of the CCD centroids in their along-scan pixel phase, with four
+coefficients [mas]: `subpixel_sin_fov1`, `subpixel_cos_fov1`,
+`subpixel_sin_fov2`, `subpixel_cos_fov2`. The reduction has already removed its
+best estimate from the abscissae. Here the coefficients are free, constrained
+by the differences between CCDs within each transit (a term the reduction
+summarizes and this likelihood adds), and a change in them moves every abscissa
+by that transit's mean phase term. `subpixel=false` holds them at the
+reduction's estimates. To leave the sinusoid out altogether, reduce the data
+with `reduce_dr4_transits(ccd; subpixel=false)`.
+
 # Variables
+
+Without a `variables` block, the observation defines what these terms need:
+
+    astrometric_jitter ~ LogUniform(1e-4, 10)
+    fov_common_mas ~ dr4_fov_offset_prior(G; bp_rp).common
+    fov_diff_mas   ~ dr4_fov_offset_prior(G; bp_rp).diff
+    subpixel_sin_fov1 ~ Normal(0, 1)      # and the other three
+
+`G` defaults to the table's median `g_mag`. [`dr4_fov_offset_prior`](@ref)
+depends on colour for bright stars, so give `bp_rp` if you know it. With both
+terms off the default block is empty, as it always was.
+
+**Your own `variables` block replaces the default one**, so it must declare
+the variables of the terms that are on:
+
+    p = dr4_fov_offset_prior(G; bp_rp)
+    variables = @variables begin
+        astrometric_jitter ~ LogUniform(1e-4, 10)
+        fov_common_mas ~ p.common
+        fov_diff_mas ~ p.diff
+        subpixel_sin_fov1 ~ Normal(0, 1)
+        subpixel_cos_fov1 ~ Normal(0, 1)
+        subpixel_sin_fov2 ~ Normal(0, 1)
+        subpixel_cos_fov2 ~ Normal(0, 1)
+        # … and the reference point, under a parallax-only frame
+    end
+
+A block that misses one, or declares one whose term is off, is an error at
+construction.
+
 `astrometric_jitter` [mas] adds in quadrature to the per-transit formal
 error. Under a parallax-only frame `ra_offset_mas`, `dec_offset_mas`,
 `pmra`, `pmdec`, `ref_epoch` define the reference-point motion; under an
@@ -273,7 +374,19 @@ struct GaiaDR4AstromObs{TTable<:Table,TT,TR} <: AbstractObs
     # e_δ0) flattened, hoisted for the same reason as `sinψ`/`cosψ`: data,
     # not per-sample work. NaN when there is no tangent point.
     tangent_basis::NTuple{9,Float64}
+    # The bright-star calibration terms, as data (see the docstring).
+    fov_offsets::Bool
+    subpixel::Bool
+    # +½ on the following field of view, −½ on the preceding one.
+    fov_half::Vector{Float64}
+    subpixel_terms::_DR4SubpixelTerms
 end
+
+# The sinusoid's four coefficients, in the order every 4-tuple below uses, and
+# the two offsets.
+const DR4_SUBPIXEL_VARS = (:subpixel_sin_fov1, :subpixel_cos_fov1,
+                           :subpixel_sin_fov2, :subpixel_cos_fov2)
+const DR4_FOV_VARS = (:fov_common_mas, :fov_diff_mas)
 
 const dr4_cols = (:epoch, :scan_pos_angle, :parallax_factor_al,
                   :centroid_pos_al, :centroid_pos_error_al)
@@ -342,8 +455,11 @@ function GaiaDR4AstromObs(observations;
                           name="GaiaDR4",
                           detrend::Bool=false,
                           tangent_point=nothing,
-                          variables::Tuple{Priors,Derived}=(Priors(), Derived()))
-    (priors, derived) = variables
+                          fov_offsets::Union{Nothing,Bool}=nothing,
+                          subpixel::Union{Nothing,Bool}=nothing,
+                          G::Union{Nothing,Real}=nothing,
+                          bp_rp::Union{Nothing,Real}=nothing,
+                          variables::Union{Nothing,Tuple{Priors,Derived}}=nothing)
     # Collect every column up front: a multithreaded `CSV.read` hands back
     # `ChainedVector`s, and the per-transit indexing below asserts on them.
     # See `materialize_cols`.
@@ -355,6 +471,16 @@ function GaiaDR4AstromObs(observations;
         error("The columns in the input data do not all have the same length")
     issubset(dr4_cols, Tables.columnnames(table)) ||
         error("Expected columns $dr4_cols")
+    any(v -> v isa AbstractVector, table.centroid_pos_al) && error(
+        "GaiaDR4AstromObs \"$name\": `centroid_pos_al` holds arrays, so this is the archive's " *
+        "per-CCD table. Reduce it to one abscissa per transit first: " *
+        "`GaiaDR4AstromObs(reduce_dr4_transits(table); …)`.")
+    if hasproperty(table, :transit_id) && !allunique(table.transit_id)
+        @warn "GaiaDR4AstromObs \"$name\": the table repeats `transit_id`s, so it looks like " *
+              "one row per CCD observation. Those share their attitude error and are not " *
+              "independent measurements. Reduce them to one abscissa per transit with " *
+              "`reduce_dr4_transits`."
+    end
     table = table[sortperm(vec(table.epoch))]
 
     ep = table.epoch
@@ -379,14 +505,102 @@ function GaiaDR4AstromObs(observations;
     lognorm0 = -sum(w .* log.(2π .* σ²)) / 2
     tp = _dr4_tangent_point(table, tangent_point)
     tangent_basis = tp === nothing ? ntuple(_ -> NaN, 9) : _dr4_tangent_basis(tp...)
+
+    has_fov = hasproperty(table, :fov)
+    has_subpixel = has_fov && all(c -> hasproperty(table, c), DR4_SUBPIXEL_COLS)
+    use_fov = something(fov_offsets, has_fov)
+    use_subpixel = something(subpixel, has_subpixel)
+    use_fov && !has_fov && error(
+        "GaiaDR4AstromObs \"$name\": `fov_offsets=true` needs a `fov` column (1 or 2 for " *
+        "each transit). `reduce_dr4_transits` adds it.")
+    use_subpixel && !has_subpixel && error(
+        "GaiaDR4AstromObs \"$name\": `subpixel=true` needs the `fov` and `subpixel_…` columns " *
+        "that `reduce_dr4_transits(ccd; subpixel=true)` adds.")
+    has_fov && !all(in((1, 2)), table.fov) && error(
+        "GaiaDR4AstromObs \"$name\": the `fov` column must hold only 1 and 2.")
+    fov_half = use_fov ? Float64[f == 2 ? 0.5 : -0.5 for f in table.fov] : Float64[]
+    terms = use_subpixel ? _DR4SubpixelTerms(table, table.fov, w) : _DR4SubpixelTerms()
+    if variables === nothing
+        variables = _dr4_default_variables(table, name, use_fov, use_subpixel, G, bp_rp)
+    end
+    (priors, derived) = variables
+    _dr4_check_calibration_vars(priors, derived, name, use_fov, use_subpixel)
     return GaiaDR4AstromObs{typeof(table),typeof(t),typeof(r)}(
         table, priors, derived, t, r, String(name), detrend,
         Δt, 1.0 / length(ep), 1.0 / sum(Δt .^ 2),
         sinψ, cosψ, w, b_al, σ², invσ², sum(w), lognorm0,
-        tp, tangent_basis)
+        tp, tangent_basis, use_fov, use_subpixel, fov_half, terms)
 end
 
 export GaiaDR4AstromObs
+
+# What the observation defines when the caller gives no `variables` block.
+function _dr4_default_variables(table, name, use_fov, use_subpixel, G, bp_rp)
+    variables = (Priors(), Derived())
+    (use_fov || use_subpixel) || return variables
+    variables = vcat(variables, @variables begin
+        astrometric_jitter ~ LogUniform(1e-4, 10)
+    end)
+    if use_fov
+        if G === nothing
+            hasproperty(table, :g_mag) || error(
+                "GaiaDR4AstromObs \"$name\": the prior on the field-of-view offsets depends " *
+                "on the star's magnitude, and the table has no `g_mag` column to take it " *
+                "from. Pass `G=` (and `bp_rp=`, if you know it).")
+            G = Statistics.median(table.g_mag)
+        end
+        prior = dr4_fov_offset_prior(G; bp_rp)
+        variables = vcat(variables, @variables begin
+            fov_common_mas ~ prior.common
+            fov_diff_mas ~ prior.diff
+        end)
+    end
+    if use_subpixel
+        prior = Normal(0, DR4_SUBPIXEL_PRIOR_SD)
+        variables = vcat(variables, @variables begin
+            subpixel_sin_fov1 ~ prior
+            subpixel_cos_fov1 ~ prior
+            subpixel_sin_fov2 ~ prior
+            subpixel_cos_fov2 ~ prior
+        end)
+    end
+    return variables
+end
+
+# A hand-written block replaces the defaults, so it can leave a term without its
+# variables, or declare variables nothing reads. Both are refused: the first
+# would drop the term in silence, the second would sample a prior.
+function _dr4_check_calibration_vars(priors, derived, name, use_fov, use_subpixel)
+    declared = Symbol[collect(keys(priors.priors))...; collect(keys(derived.variables))...]
+    for (on, vars, flag, what, lines) in (
+        (use_fov, DR4_FOV_VARS, "fov_offsets", "field-of-view offsets",
+            "    fov_common_mas ~ p.common      # p = dr4_fov_offset_prior(G; bp_rp)\n" *
+            "    fov_diff_mas ~ p.diff"),
+        (use_subpixel, DR4_SUBPIXEL_VARS, "subpixel", "sub-pixel sinusoid",
+            join(("    $v ~ Normal(0, 1)" for v in DR4_SUBPIXEL_VARS), "\n")))
+        if on
+            absent = [v for v in vars if !(v in declared)]
+            isempty(absent) || error("""
+                GaiaDR4AstromObs "$name": the $what (`$flag`) need \
+                $(join(("`" .* string.(absent) .* "`"), ", ")), and this observation's \
+                `variables` block does not declare them.
+
+                Your own block replaces the default one, so add the lines yourself:
+
+                $lines
+
+                or pass `$flag=false`.""")
+        else
+            extra = [v for v in vars if v in declared]
+            isempty(extra) || error("""
+                GaiaDR4AstromObs "$name": the `variables` block declares \
+                $(join(("`" .* string.(extra) .* "`"), ", ")), but the $what are off \
+                (`$flag`), so nothing would read them. Use a table from \
+                `reduce_dr4_transits`, with `$flag` left on, or remove them.""")
+        end
+    end
+    return nothing
+end
 
 refspecs(obs::GaiaDR4AstromObs) = (obs.target, obs.ref)
 
@@ -447,7 +661,49 @@ function likeobj_from_epoch_subset(obs::GaiaDR4AstromObs, inds)
     return GaiaDR4AstromObs(obs.table[inds, :, 1];
         target=obs.target, ref=obs.ref, obs.name, obs.detrend,
         tangent_point=obs.tangent_point,
+        obs.fov_offsets, obs.subpixel,
         variables=(obs.priors, obs.derived))
+end
+
+# ---------------------------------------------------
+# The bright-star calibration terms
+# ---------------------------------------------------
+
+# The sinusoid's coefficients relative to the reduction's estimates.
+@inline _dr4_subpixel_delta(obs, θ_obs) =
+    SVector(θ_obs.subpixel_sin_fov1, θ_obs.subpixel_cos_fov1,
+        θ_obs.subpixel_sin_fov2, θ_obs.subpixel_cos_fov2) - obs.subpixel_terms.ref
+
+# Add both terms to the modelled abscissae. `hasproperty` on θ is a
+# compile-time constant, and the constructor guarantees that the variables are
+# declared exactly when the term is on.
+@inline function _dr4_add_calibration!(along_scan, obs, θ_obs)
+    if hasproperty(θ_obs, :fov_common_mas)
+        o = θ_obs.fov_common_mas
+        Δ = θ_obs.fov_diff_mas
+        h = obs.fov_half
+        @inbounds @simd for i in eachindex(h)
+            along_scan[i] += o + Δ * h[i]
+        end
+    end
+    if hasproperty(θ_obs, :subpixel_sin_fov1)
+        d = _dr4_subpixel_delta(obs, θ_obs)
+        d1, d2, d3, d4 = d
+        s1, c1, s2, c2 = obs.subpixel_terms.design
+        @inbounds @simd for i in eachindex(s1)
+            along_scan[i] += d1 * s1[i] + d2 * c1[i] + d3 * s2[i] + d4 * c2[i]
+        end
+    end
+    return along_scan
+end
+
+# The within-transit log-likelihood of the sinusoid's coefficients, up to a
+# constant.
+@inline function _dr4_subpixel_ln_like(obs, θ_obs, ::Type{T}) where {T}
+    hasproperty(θ_obs, :subpixel_sin_fov1) || return zero(T)
+    d = _dr4_subpixel_delta(obs, θ_obs)
+    t = obs.subpixel_terms
+    return T(t.score ⋅ d - (d ⋅ (t.info * d)) / 2)
 end
 
 # ---------------------------------------------------
@@ -563,7 +819,8 @@ end
     simulate!(along_scan, ra_offset, dec_offset, obs, ctx)
 
 Fill the modelled along-scan abscissae (and the RA/Dec offsets they were
-projected from) for every transit.
+projected from) for every transit. The abscissae include the bright-star
+calibration terms; the RA/Dec offsets are the source's position and do not.
 
 `ra_offset`/`dec_offset` are local-plane coordinates [mas] of the modelled
 point: about the tangent point `(ra0, dec0)` under an absolute frame, and
@@ -656,6 +913,7 @@ function simulate!(along_scan, ra_offset, dec_offset, obs::GaiaDR4AstromObs, ctx
                             plx * tab.parallax_factor_al[i]
         end
     end
+    _dr4_add_calibration!(along_scan, obs, θ_obs)
     return (; along_scan, ra_offset, dec_offset, epochs=tab.epoch)
 end
 
@@ -720,7 +978,7 @@ end
 
 function ln_like(obs::GaiaDR4AstromObs, ctx::ObsContext)
     T = _system_number_type(ctx.θ_system)
-    ll = zero(T)
+    ll = _dr4_subpixel_ln_like(obs, ctx.θ_obs, T)
     L = length(obs.table.epoch)
     @no_escape ctx.buf begin
         along_scan = @alloc(T, L)
@@ -763,9 +1021,33 @@ function generate_from_params(obs::GaiaDR4AstromObs, ctx::ObsContext; add_noise)
         al .+= randn.() .* tab.centroid_pos_error_al
     end
     newtab = Table(tab; centroid_pos_al=al)
+    if hasproperty(ctx.θ_obs, :subpixel_sin_fov1)
+        newtab = _dr4_simulate_subpixel(newtab, obs, ctx.θ_obs, add_noise)
+    end
     return GaiaDR4AstromObs(newtab; target=obs.target, ref=obs.ref, obs.name, obs.detrend,
-        tangent_point=obs.tangent_point,
+        tangent_point=obs.tangent_point, obs.fov_offsets, obs.subpixel,
         variables=(obs.priors, obs.derived))
+end
+
+# The within-transit information that goes with simulated abscissae. A transit's
+# score about the reference coefficients has mean `H d` and covariance `H` when
+# the true ones are `ref + d`.
+function _dr4_simulate_subpixel(tab, obs, θ_obs, add_noise)
+    d = _dr4_subpixel_delta(obs, θ_obs)
+    score = map(tab.fov, tab.subpixel_info_ss, tab.subpixel_info_sc, tab.subpixel_info_cc) do f, ss, sc, cc
+        H = @SMatrix [ss sc; sc cc]
+        g = H * (f == 1 ? SVector(d[1], d[2]) : SVector(d[3], d[4]))
+        if add_noise
+            # A Cholesky factor by hand: one or two CCDs leave `H` singular.
+            l11 = sqrt(max(ss, 0.0))
+            l21 = l11 > 0 ? sc / l11 : 0.0
+            l22 = sqrt(max(cc - l21^2, 0.0))
+            z1, z2 = randn(), randn()
+            g += SVector(l11 * z1, l21 * z1 + l22 * z2)
+        end
+        g
+    end
+    return Table(tab; subpixel_score_sin=getindex.(score, 1), subpixel_score_cos=getindex.(score, 2))
 end
 
 # Gaia astrometry is reduced against AGIS's light-time-free source model

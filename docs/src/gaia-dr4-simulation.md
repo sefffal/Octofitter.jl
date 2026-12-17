@@ -78,11 +78,10 @@ DR4 publishes an abscissa for. The three calibrated terms split along exactly th
     These are calibrated per source against real Gaia performance and vary by a factor of a
     few from star to star. As a check on the scale: `σ_formal` reproduces the median
     *published per-CCD* `centroid_pos_error_al` of the three
-    [Gaia DR4 pre-release](@ref dr4-prerelease-others) sources to 4–13%, and
-    `σ_transit_formal` lands 20–35% below the per-transit error bars that the recommended
-    bootstrap-median reduction assigns to those same real transits — about what the
-    inefficiency of a median of nine CCD samples, relative to an optimal combination of
-    them, predicts.
+    [Gaia DR4 pre-release](@ref dr4-prerelease-others) sources to 4–13%.
+    `σ_transit_formal` is what those errors average down to in a transit. The error bars
+    [`reduce_dr4_transits`](@ref) gives the real transits are 20–30% larger, because it
+    allows for the heavy tails of real centroids.
 
     If your target has no G23H calibration — the catalog does not cover everything — pass
     the three σ yourself and say where they came from.

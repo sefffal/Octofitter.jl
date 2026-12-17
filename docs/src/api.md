@@ -52,6 +52,8 @@ RadialVelocityObs
 MarginalizedRVObs
 PhotometryObs
 GaiaDR4AstromObs
+reduce_dr4_transits
+dr4_fov_offset_prior
 G23HObs
 HGCAObs
 HipparcosIADObs

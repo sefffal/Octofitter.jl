@@ -73,6 +73,11 @@ if TEST_MODE in ("all", "unit")
     @testset "Gaia DR4 on an absolute frame" begin
         include("v2/gaia-dr4-frame.jl")
     end
+    # Self-contained: the per-CCD reduction, the field-of-view offsets and the
+    # sub-pixel sinusoid.
+    @testset "Gaia DR4 transit reduction" begin
+        include("v2/gaia-dr4-reduction.jl")
+    end
     @testset "Hipparcos IAD" begin
         include("v2/hipparcos.jl")
     end
