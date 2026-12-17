@@ -113,6 +113,7 @@ include("likelihoods/photometry.jl")
 include("likelihoods/priors-dynamical.jl")
 # Wraps the likelihoods above, so it comes after both.
 include("likelihoods/prior-observable.jl")
+include("likelihoods/gaia-dr4-transits.jl")
 include("likelihoods/gaia-dr4.jl")
 include("likelihoods/hipparcos-iad.jl")
 include("likelihoods/hipparcos-obs.jl")
