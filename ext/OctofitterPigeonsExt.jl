@@ -385,10 +385,6 @@ Base.@nospecializeinfer function MCMCChains.Chains(
     # `loglike` is the data terms only; the prior-shaped observations it skips
     # are reported with the parameter priors under `logprior`, matching the
     # other samplers.
-    θ_example = model.arr2nt(model.sample_priors(Random.default_rng()))
-    ln_like = Octofitter.make_ln_like(model.system, θ_example)
-    ln_like_data = Octofitter.make_ln_like(model.system, θ_example; include_priors=false)
-
     # Resolve the array back into the nested named tuple structure used
     # internally, augmented with the sampler's own diagnostics.
     if !isnothing(chain_num)
@@ -396,6 +392,13 @@ Base.@nospecializeinfer function MCMCChains.Chains(
     else
         samples = get_sample(pt)
     end
+    # The generated likelihoods only need the structure of a resolved parameter set. Take it from the first
+    # posterior sample, which is inside the model's domain by construction; a fresh prior draw need not be
+    # (e.g. the AnchoredFrame barycentre direction fails for a proposal that puts a body ~1e7 AU away).
+    θ_example = model.arr2nt(model.invlink(@view(first(samples)[begin:begin+model.D-1])))
+    ln_like = Octofitter.make_ln_like(model.system, θ_example)
+    ln_like_data = Octofitter.make_ln_like(model.system, θ_example; include_priors=false)
+
     chain_res = map(samples) do sample
         θ_t = @view(sample[begin:begin+model.D-1])
         logpot = sample[model.D+1]
