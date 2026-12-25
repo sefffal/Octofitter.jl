@@ -27,6 +27,9 @@ if TEST_MODE in ("all", "unit")
         include("v2/sky-offset.jl")
     end
     # Also after likelihoods.jl: `reference_system`/`model_system` come from there.
+    @testset "HST FGS epoch astrometry" begin
+        include("v2/fgs-pickle.jl")
+    end
     @testset "Radial velocity" begin
         include("v2/radial-velocity.jl")
     end
