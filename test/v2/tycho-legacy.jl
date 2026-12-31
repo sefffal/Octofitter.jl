@@ -371,3 +371,12 @@ end
     end
     @test !(err isa ErrorException && occursin("legacy_early_epoch_obs", sprint(showerror, err)))
 end
+
+@testset "O'Neil design: one catalogue position epoch" begin
+    obs = tl_obs()
+    D = Octofitter._oneil_epochs(obs, (Octofitter.BodyRefSpec{:b}(),))
+    a, b, d = Octofitter._tycleg_cov(obs, obs.plx_gaia)
+    @test length(D) == 1 && D.vel == [false] && D.reflex == [true]
+    @test only(D.w) ≈ 1 / sqrt(a * d - b^2)
+    @test only(D.t) ≈ Octofitter._tycleg_jyear2mjd((obs.epoch_ra + obs.epoch_dec) / 2)
+end
