@@ -303,3 +303,75 @@ function set_parameter_vector!(term::SHOTerm, vector::Array)
     term.log_Q = vector[2]
     term.log_omega0 = vector[3]
 end
+
+# ---------------------------------------------------
+# Coefficients without garbage-collected allocation
+#
+# `get_all_coefficients` builds six fresh vectors per term. These write the same
+# numbers, in the same order, into caller-provided storage. Any `Term` without
+# its own methods goes through `get_all_coefficients`.
+# ---------------------------------------------------
+
+# Upper bound on the number of (real, complex) coefficient sets of a term.
+function _coefficient_bounds(term::Term)
+    c = get_all_coefficients(term)
+    return length(c[1]), length(c[3])
+end
+_coefficient_bounds(::RealTerm) = (1, 0)
+_coefficient_bounds(::ComplexTerm) = (0, 1)
+_coefficient_bounds(::SHOTerm) = (2, 1) # which of the two depends on Q
+_coefficient_bounds(t::TermSum) = _coefficient_bounds(t.terms)
+_coefficient_bounds(::Tuple{}) = (0, 0)
+_coefficient_bounds(ts::Tuple) =
+    _coefficient_bounds(first(ts)) .+ _coefficient_bounds(Base.tail(ts))
+
+# Append a term's coefficients to `out = (a_real, c_real, a_comp, b_comp,
+# c_comp, d_comp)`, which already holds `ir` real and `ic` complex sets.
+# Returns the updated counts.
+function _put_coefficients!(out, ir, ic, term::Term)
+    c = get_all_coefficients(term)
+    for i in eachindex(c[1])
+        ir = _put_real!(out, ir, c[1][i], c[2][i])
+    end
+    for i in eachindex(c[3])
+        ic = _put_complex!(out, ic, c[3][i], c[4][i], c[5][i], c[6][i])
+    end
+    return ir, ic
+end
+_put_coefficients!(out, ir, ic, t::RealTerm) =
+    _put_real!(out, ir, exp(t.log_a), exp(t.log_c)), ic
+_put_coefficients!(out, ir, ic, t::ComplexTerm) =
+    ir, _put_complex!(out, ic, exp(t.log_a), exp(t.log_b), exp(t.log_c), exp(t.log_d))
+function _put_coefficients!(out, ir, ic, t::SHOTerm)
+    Q = exp(t.log_Q)
+    S0 = exp(t.log_S0)
+    w0 = exp(t.log_omega0)
+    if Q >= 0.5
+        f = sqrt(4.0 * Q^2 - 1.0)
+        return ir, _put_complex!(out, ic, S0 * w0 * Q, S0 * w0 * Q / f,
+            0.5 * w0 / Q, 0.5 * w0 / Q * f)
+    end
+    f = sqrt(1.0 - 4.0 * Q^2)
+    ir = _put_real!(out, ir, 0.5*S0*w0*Q * (1.0+1.0/f), 0.5*w0/Q * (1.0-f))
+    ir = _put_real!(out, ir, 0.5*S0*w0*Q * (1.0-1.0/f), 0.5*w0/Q * (1.0+f))
+    return ir, ic
+end
+_put_coefficients!(out, ir, ic, t::TermSum) = _put_coefficients!(out, ir, ic, t.terms)
+_put_coefficients!(out, ir, ic, ::Tuple{}) = ir, ic
+function _put_coefficients!(out, ir, ic, ts::Tuple)
+    ir, ic = _put_coefficients!(out, ir, ic, first(ts))
+    return _put_coefficients!(out, ir, ic, Base.tail(ts))
+end
+
+function _put_real!(out, ir, a, c)
+    out[1][ir+1] = a
+    out[2][ir+1] = c
+    return ir + 1
+end
+function _put_complex!(out, ic, a, b, c, d)
+    out[3][ic+1] = a
+    out[4][ic+1] = b
+    out[5][ic+1] = c
+    out[6][ic+1] = d
+    return ic + 1
+end
