@@ -1,18 +1,18 @@
 # ---------------------------------------------------
-# Hipparcos positions from the Astrometric Legacy Catalogue (Recipe B)
+# Hipparcos positions from the HipTyc catalogue (Recipe B)
 #
-# The Legacy catalogue (github.com/sefffal/Astrometric-Legacy-Catalogue)
+# HipTyc (github.com/sefffal/HipTyc, formerly the Astrometric Legacy Catalogue)
 # calibrates the Hipparcos 2007 solution against a Gaia release: a frame term
 # per star, a per-abscissa error floor, and an error scale for the propagated
-# Gaia covariance. Its "Recipe B" (WRITEUP §11.4, §11.5) is the use for a fit
-# that models Gaia at the epoch level (DR4): the Hipparcos measurement alone
+# Gaia covariance. "Recipe B" of its write-up is the use for a fit that
+# models Gaia at the epoch level (DR4): the Hipparcos measurement alone
 # is the datum, and Gaia is not data in these rows.
 #
 # This observation is that recipe. The datum is the Hipparcos position (and,
 # optionally, proper motion) in the Gaia frame; the model is the system's
 # barycentre, propagated rigorously by PlanetOrbits to the datum epoch, plus
 # the 2007 reduction's linear response to the photocentre's along-scan
-# excursion at the real Hipparcos transits — the operator H of WRITEUP §6.1,
+# excursion at the real Hipparcos transits — the operator H of the write-up,
 # rebuilt from the same IAD `HipparcosIADObs` reads, and the BINARYS grating
 # response of the target and its blends from `_hippacentre!`.
 #
@@ -30,7 +30,8 @@
                        catalog=nothing, name="HipLegacy", variables=nothing)
 
 A Hipparcos position (optionally with its proper motion) from the
-Astrometric Legacy Catalogue — Hipparcos 2007 calibrated against Gaia — used
+[HipTyc catalogue](https://github.com/sefffal/HipTyc) (v0.4 or later, Gaia DR4
+edition) — Hipparcos 2007 calibrated against Gaia — used
 the catalogue's "Recipe B" way: for a fit that models the Gaia data itself
 (e.g. with [`GaiaDR4AstromObs`](@ref)), so that the Hipparcos measurement is
 the whole datum.
@@ -39,21 +40,33 @@ the whole datum.
 columns are reachable with `getproperty` (a `NamedTuple`, a
 `DataFrameRow`, a row from `Tables.rows`). The columns read are `hip`,
 `ra_gaiaframe`, `dec_gaiaframe`, `pmra_hip`, `pmdec_hip`, `t_star`,
-`frame_dpmra`, `frame_dpmdec`, `frame_var_{aa,ad,dd}`, `gaia_c_{aa,ad,dd}`,
+`frame_var_{aa,ad,dd}`, `gaia_c_{aa,ad,dd}`, `gaia_c_floor`, `gaia_k_mag`,
 and either `hip_c_{aa,ad,dd}` (2 rows) or the `hip_cov_*` 4×4
-(ra, dec, pmra, pmdec) block and `frame_pm_var_{aa,ad,dd}` (4 rows).
+(ra, dec, pmra, pmdec) block, `frame_dpmra`, `frame_dpmdec` and `frame_pm_var_{aa,ad,dd}` (4 rows).
+With `using Parquet2`, `HipparcosLegacyObs(hip; target)` with a HIP number looks
+the row up for you ([`hiptyc_row`](@ref)).
 
-Gaia error scale. From `dr4/v0.3` the catalogue ships it **per star**:
+Do not feed this type the catalogue's `pm_h_*`, `pm_hg_*` or `dpm_*` columns, or
+add `persp_*` to the row. All columns read here are free of perspective
+acceleration: the model propagates the barycentre rigorously with the system's
+own `rv` [m/s]. (`rv_used` of the row, in km/s, is the catalogue's best value for
+it.) The columns read are the same in v0.4 and v0.5, except `gaia_c_*` of 175
+stars with a literature radial velocity, by less than 0.1%.
+
+An error is raised for a row without a calibrated position (no Gaia counterpart),
+and a warning if the catalogue's `early_epoch_use` recommends another
+measurement (see [`legacy_early_epoch_obs`](@ref)).
+
+Gaia error scale. The catalogue ships it **per star**:
 `gaia_k = gaia_k_mag × gaia_k_nss` (`model.json` kG × the G-bin factor
 kGb<bin>, × kGn for NSS-origin rows), plus an isotropic Gaia-side floor
 `gaia_c_floor` [mas²]. With `kG` omitted (the default) the row's `gaia_k_mag`
 is used, times `gaia_k_nss` only if `gaia_k_nss=true`: a fit that models the
-orbit from the Gaia epoch data should leave the NSS factor out (the v0.3
-README), hence the default `false`. `gaia_c_floor` is added to the position
-block whenever the row carries it. A scalar `kG` (e.g. 1.6239 for `dr3/v0`,
-whose rows have no `gaia_k_mag`) overrides the per-star scale; omitting it
-for such a row is an error, since leaving the scale out would understate
-every Hipparcos offset (WRITEUP §11.4).
+orbit from the Gaia epoch data should leave the NSS factor out (Recipe B of the
+write-up), hence the default `false`. `gaia_c_floor` is added to the position
+block whenever the row carries it. A scalar `kG` overrides the per-star scale. It
+is required for a pre-release row without `gaia_k_mag`, since leaving the scale
+out would overstate the significance of every Hipparcos offset.
 
 # The datum
 
@@ -61,11 +74,15 @@ every Hipparcos offset (WRITEUP §11.4).
 at `t⋆ = J1991.25 + t_star` (the epoch of least position variance), as
 local-plane offsets [mas] about `(ra_gaiaframe, dec_gaiaframe)`:
 
-    y = (pmra_hip − frame_dpmra, pmdec_hip − frame_dpmdec) · t_star
+    y = (pmra_hip, pmdec_hip) · t_star
     Σ = hip_c + frame_var + (k² − 1) · gaia_c + gaia_c_floor · I
 
+The *published* Hipparcos proper motion moves the position to `t⋆`: the
+catalogue's position frame term was fitted to positions moved that way, so
+`frame_dpm*` must not be applied here.
+
 `pm_rows=true`: four rows, the J1991.25 solution, position and proper motion,
-each with its frame term removed (WRITEUP §11.5):
+each with its frame term removed:
 
     y = (0, 0, pmra_hip − frame_dpmra, pmdec_hip − frame_dpmdec)
     Σ = hip_cov[α*, δ, μα*, μδ] + blockdiag(frame_var, frame_pm_var)
@@ -107,7 +124,7 @@ The residual is `y − model`, Gaussian with covariance `Σ`.
 
 **The frame is the system's**, which for a joint fit with
 [`GaiaDR4AstromObs`](@ref) is Gaia DR4's. The catalogue is calibrated
-against one Gaia release (DR3 for `dr3/v0`), and this observation takes that
+against one Gaia release (it has a DR4 and a DR3 edition), and this observation takes that
 release's frame to be the system's: there is no frame-offset variable. Use
 the DR4 calibration of the catalogue with DR4 data; with the DR3 calibration
 the DR3−DR4 frame difference is ignored.
@@ -165,13 +182,26 @@ _refdesc(obs::HipparcosLegacyObs) = _blend_refdesc(obs.target, obs.blends, obs.r
 epochs(obs::HipparcosLegacyObs) =
     vcat(collect(Float64, obs.iad.epoch), obs.epoch_datum, hipparcos_catalog_epoch_mjd)
 
-_hipleg_get(row, k::Symbol) = Float64(getproperty(row, k))
+# A null (Parquet `missing`) reads as NaN; `_hipleg_check` reports it.
+function _hipleg_get(row, k::Symbol)
+    v = getproperty(row, k)
+    return ismissing(v) ? NaN : Float64(v)
+end
+
+# A row can be complete and still have no calibrated datum (no usable Gaia
+# counterpart): name the columns instead of failing in a factorisation.
+function _hipleg_check(what, pairs_)
+    bad = [String(k) for (k, v) in pairs_ if !isfinite(v)]
+    isempty(bad) || error(
+        "$what: the HipTyc catalogue has no calibrated datum for this star (no value for $(join(bad, ", "))).")
+    return nothing
+end
 
 """
     hipparcos_operator(iad_table) -> Matrix (5 × n)
 
-The Hipparcos 2007 reduction's linear operator `H = (AᵀWA)⁻¹AᵀW` (Legacy
-WRITEUP §6.1) for one star's IAD: rows (Δα*, Δδ, ϖ, μα*, μδ) [mas, mas/yr],
+The Hipparcos 2007 reduction's linear operator `H = (AᵀWA)⁻¹AᵀW` (HipTyc
+write-up) for one star's IAD: rows (Δα*, Δδ, ϖ, μα*, μδ) [mas, mas/yr],
 columns the transits, `A = [cosϕ, sinϕ, parf, t cosϕ, t sinϕ]` with `t` in
 years from J1991.25 and `W = diag(sres⁻²)`; rejected scans get zero weight.
 """
@@ -210,10 +240,17 @@ function HipparcosLegacyObs(row;
         "HipparcosLegacyObs: `hip_id=$hip` but the catalogue row is HIP $(getproperty(row, :hip)).")
     if isnothing(kG)
         hasproperty(row, :gaia_k_mag) || error(
-            "HipparcosLegacyObs: the row has no per-star `gaia_k_mag` (catalogue before dr4/v0.3); pass `kG` = model.json's kG of that release.")
+            "HipparcosLegacyObs: the row has no per-star `gaia_k_mag` (a HipTyc pre-release before v0.3). Use HipTyc v0.4 or later, or pass `kG` = model.json's kG of that version.")
         kG = g(:gaia_k_mag) * (gaia_k_nss && hasproperty(row, :gaia_k_nss) ? g(:gaia_k_nss) : 1.0)
     end
-    kG >= 1 || @warn "HipparcosLegacyObs: kG = $kG < 1 shrinks the Hipparcos covariance; expected model.json's kG (≈1.6 for dr3/v0)."
+    if hasproperty(row, :early_epoch_use)
+        use = strip(string(getproperty(row, :early_epoch_use)))
+        use == "hipparcos" || @warn "HipparcosLegacyObs: HipTyc does not recommend the Hipparcos solution of HIP $hip (early_epoch_use = \"$use\"); see `legacy_early_epoch_obs`."
+    end
+    _hipleg_check("HipparcosLegacyObs: HIP $hip",
+        [k => g(k) for k in (:t_star, :ra_gaiaframe, :dec_gaiaframe, :pmra_hip, :pmdec_hip,
+            :frame_var_aa, :gaia_c_aa, (pm_rows ? :hip_cov_ra_ra : :hip_c_aa))])
+    kG >= 1 || @warn "HipparcosLegacyObs: kG = $kG < 1 shrinks the Hipparcos covariance; expected about 1.6-2.3."
     floor_ = hasproperty(row, :gaia_c_floor) ? g(:gaia_c_floor) : 0.0
 
     loaded = isnothing(iad) ? hipparcos_iad(; hip_id=hip, catalog) : iad
@@ -221,8 +258,6 @@ function HipparcosLegacyObs(row;
     H5 = hipparcos_operator(tab)
 
     t_star = g(:t_star)
-    pmra_g = g(:pmra_hip) - g(:frame_dpmra)
-    pmdec_g = g(:pmdec_hip) - g(:frame_dpmdec)
     fv = [g(:frame_var_aa) g(:frame_var_ad); g(:frame_var_ad) g(:frame_var_dd)]
     gc = [g(:gaia_c_aa) g(:gaia_c_ad); g(:gaia_c_ad) g(:gaia_c_dd)]
     xs = (kG^2 - 1) .* gc .+ floor_ .* [1.0 0.0; 0.0 1.0]
@@ -238,12 +273,14 @@ function HipparcosLegacyObs(row;
         pv = [g(:frame_pm_var_aa) g(:frame_pm_var_ad); g(:frame_pm_var_ad) g(:frame_pm_var_dd)]
         C[1:2, 1:2] .+= fv .+ xs
         C[3:4, 3:4] .+= pv
-        y = (0.0, 0.0, pmra_g, pmdec_g)
+        y = (0.0, 0.0, g(:pmra_hip) - g(:frame_dpmra), g(:pmdec_hip) - g(:frame_dpmdec))
         H = H5[[1, 2, 4, 5], :]
         qty = [:ra, :dec, :pmra, :pmdec]
     else
         C = [g(:hip_c_aa) g(:hip_c_ad); g(:hip_c_ad) g(:hip_c_dd)] .+ fv .+ xs
-        y = (pmra_g * t_star, pmdec_g * t_star)
+        # The published proper motion, without frame_dpm*: `frame_dra/ddec` were
+        # fitted to positions moved to t_star with it (catalogue step 05).
+        y = (g(:pmra_hip) * t_star, g(:pmdec_hip) * t_star)
         H = vcat(H5[1:1, :] .+ t_star .* H5[4:4, :], H5[2:2, :] .+ t_star .* H5[5:5, :])
         qty = [:ra, :dec]
     end
@@ -382,6 +419,6 @@ function generate_from_params(obs::HipparcosLegacyObs{TT,TI,TA,TB,TR,NR,TΣ},
 end
 
 # Hipparcos 2007 is catalog-convention data (light-time-free standard model,
-# ESA 1997 Vol. 1 Sect. 1.5.5); the Legacy calibration propagated Gaia the same
+# ESA 1997 Vol. 1 Sect. 1.5.5); the HipTyc calibration propagated Gaia the same
 # way. See `reduced_lighttime_free` in model/corrections.jl.
 reduced_lighttime_free(::Type{<:HipparcosLegacyObs}) = true

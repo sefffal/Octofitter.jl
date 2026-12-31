@@ -1,13 +1,13 @@
 # ---------------------------------------------------
-# Tycho-2 positions from the Astrometric Legacy Catalogue
+# Tycho-2 positions from the HipTyc catalogue
 #
 # The companion of `HipparcosLegacyObs` for the catalogue's `tycho2.parquet`:
 # the early-epoch measurement for stars whose Hipparcos solution is not a
 # plain single-star five-parameter one (`early_epoch_use == "tycho2"` in
 # `hipparcos.parquet`), and for the 2.3 million Tycho-only stars.
 #
-# The recipe is WRITEUP §11.6 (§10.5 for the blending response, §10.6 for the
-# frame), used the Recipe B way (§11.4): Gaia is modelled at the epoch level
+# The recipe is in the catalogue's write-up ("Using the catalogue"; "Close pairs
+# and bright neighbours" for the blending response), used the Recipe B way: Gaia is modelled at the epoch level
 # elsewhere, so the Tycho-2 observed position alone is the datum. The datum is
 # forward-modelled with the Tycho-2 *scan design* (the catalogue's
 # `tycho2_scan_design/v1`, SPEC.md): a Tycho-2 position is a full-mission,
@@ -67,7 +67,7 @@ _tycscan_col(cols, k::Symbol) = Float64.(collect(Tables.getcolumn(cols, k)))
 
 The predicted Hipparcos star-mapper passes of a sky position `(ra, dec)`
 [deg], one per Hipparcos orbit that crossed it: a Julia port of
-`tycho_scan.passes` of the Legacy catalogue's Tycho-2 scan design
+`tycho_scan.passes` of the HipTyc catalogue's Tycho-2 scan design
 (`tycho2_scan_design/v1`). `orbits` is that product's `orbits.parquet` (2,293
 rows; any Tables.jl table with the columns `iorb, epoch, mx, my, mz, ex, ey,
 ez, lam_lo, lam_hi, rate, earth_x, earth_y, earth_z`); `h_deg` is the field
@@ -131,8 +131,9 @@ export tycho_scan_passes
                    band=:Hp, blend_response=:tycho,
                    name="TycLegacy", variables=nothing)
 
-A Tycho-2 observed position from the Astrometric Legacy Catalogue — Tycho-2
-calibrated against Gaia — used the catalogue's Recipe B way: for a fit that
+A Tycho-2 observed position from the
+[HipTyc catalogue](https://github.com/sefffal/HipTyc) (v0.4 or later, Gaia DR4
+edition) — Tycho-2 calibrated against Gaia — used the catalogue's Recipe B way: for a fit that
 models the Gaia data itself (e.g. with [`GaiaDR4AstromObs`](@ref)), so that
 the Tycho-2 measurement is the whole datum. It is the alternative to
 [`HipparcosLegacyObs`](@ref) for stars whose Hipparcos solution is unusable;
@@ -148,8 +149,8 @@ transits (for P = 4–6 yr the averaged reflex is ~0.7 of the instantaneous one)
 
 # Inputs
 
-  * `row`: one row of the catalogue's `tycho2.parquet`, **dr4/v0.3.1 or
-    later** (the row must carry `plx_gaia`). Columns read: `tyc`, `ra_obs`,
+  * `row`: one row of the catalogue's `tycho2.parquet`, **v0.4 or later**
+    (the row must carry `plx_gaia`). Columns read: `tyc`, `ra_obs`,
     `dec_obs`, `epoch_ra`, `epoch_dec`, `sigma_ra`, `sigma_dec`, `corr_radec`,
     `frame_dra`, `frame_ddec`, `frame_var_{aa,ad,dd}`, `plx_leak_q_{aa,ad,dd}`,
     `plx_gaia`, `pos_flag`, `flags`.
@@ -168,18 +169,20 @@ transits (for P = 4–6 yr the averaged reflex is ~0.7 of the instantaneous one)
     `b` from `transits` and throws if they differ from `design`'s (a wrong or
     incomplete transit table).
 
-The design files are the Legacy catalogue's `tycho2_scan_design/v1` product
+The design files are the HipTyc catalogue's `tycho2_scan_design/v1` product
 (`orbits.parquet` 0.3 MB, `hip_transits.parquet`, `tycho2_design.parquet`; see
-its SPEC.md); Octofitter reads none of them itself. Usage:
+its SPEC.md). With `using Parquet2` they and the row can be looked up from the
+Tycho-2 identifier, downloading the files on first use (or from your own copies:
+see [`hiptyc_row`](@ref) and [`tycho_scan_design`](@ref)):
 
 ```julia
-using Parquet2, DataFrames          # any Tables.jl reader works
-tyc2 = DataFrame(Parquet2.Dataset("tycho2.parquet"); copycols=false)
-des = DataFrame(Parquet2.Dataset("tycho2_design.parquet"); copycols=false)
-row = tyc2[findfirst(==("1287-1724-1"), tyc2.tyc), :]; d = des[findfirst(==(row.tyc), des.tyc), :]
-tr = tycho_scan_passes(row.ra_obs, row.dec_obs, DataFrame(Parquet2.Dataset("orbits.parquet")))
-# Hipparcos entry instead: tr = hip_transits[hip_transits.hip .== d.hip, :]
-obs = TychoLegacyObs(row; design=d, transits=tr, target=:A, blends=(:B,))
+using Octofitter, Parquet2
+obs = TychoLegacyObs("2752-964-1"; target=:A)
+
+# the same, step by step
+row = hiptyc_row("2752-964-1")
+(; design, transits) = tycho_scan_design(row)
+obs = TychoLegacyObs(row; design, transits, target=:A)
 ```
 
 # The datum
@@ -215,7 +218,10 @@ Tycho-only ones), and `μ_ap` the a-priori motion the reduction used to move
 the position to the published epochs. Written against the Gaia linear path
 this is SPEC.md's `d − frame + persp ~ N(Σ_k W_k Δ(t_k) + (E − T)(μ_Gaia −
 μ_ap) − plx_removed b, Σ)`; the catalogue's `plx_leak_*` columns are *not*
-used (the parallax enters through `P_k`).
+used (the parallax enters through `P_k`), nor are `d_*`, `persp_*` and
+`rv_sens_*`: perspective acceleration comes only from the model's `rv`. The sign
+error of `persp_*` and `rv_sens_*` in HipTyc v0.4 therefore does not affect this
+type, and rows of v0.4 and v0.5 give the same likelihood.
 
 `δx` is the response of `target` + `blends` relative to `ref`, at each `t_k`:
 
@@ -223,7 +229,7 @@ used (the parallax enters through `P_k`).
 
 with `f_k` the blend's flux ratio in `band` (bodies' `flux_<band>`, or this
 observation's `fluxratio_tyc` variable), and `β(ρ)` the star-mapper's
-blending response measured in WRITEUP §10.5 (1 below 0.3″, the table's
+blending response measured in the catalogue's write-up (1 below 0.3″, the table's
 values to 2.5″, 0 beyond; the "P" column when `pos_flag == "P"`, else the
 normal one). `blend_response=:photocentre` uses `β ≡ 1`. The scan design is
 the single-star estimator; blended entries (`pos_flag` D/P, close pairs)
@@ -339,7 +345,7 @@ function TychoLegacyObs(row;
     flags & 16 != 0 && @warn "TychoLegacyObs: Tycho-2 $tyc has flag 16: more than one Gaia source within 3″; the Tycho-2 position may include a neighbour (add it as a blend)."
 
     hasproperty(row, :plx_gaia) || error(
-        "TychoLegacyObs: the row has no `plx_gaia` column; this model needs tycho2.parquet from dr4/v0.3.1 or later.")
+        "TychoLegacyObs: the row has no `plx_gaia` column; this model needs tycho2.parquet from HipTyc v0.4 or later.")
     ϖG = ismissing(row.plx_gaia) || isnan(g(:plx_gaia)) ? 0.0 : g(:plx_gaia)   # 0 was used where NaN
 
     # --- the scan design
@@ -370,6 +376,9 @@ function TychoLegacyObs(row;
 
     # --- covariance
     sa, sd, ρ = g(:sigma_ra), g(:sigma_dec), g(:corr_radec)
+    _hipleg_check("TychoLegacyObs: Tycho-2 $tyc",
+        [k => g(k) for k in (:ra_obs, :dec_obs, :sigma_ra, :sigma_dec, :corr_radec, :frame_dra,
+            :frame_ddec, :frame_var_aa, :plx_leak_q_aa)])
     fv = (g(:frame_var_aa), g(:frame_var_ad), g(:frame_var_dd))
     Qc = (g(:plx_leak_q_aa), g(:plx_leak_q_ad), g(:plx_leak_q_dd))
     C = (sa^2 + fv[1], ρ * sa * sd + fv[2], sd^2 + fv[3])
@@ -413,7 +422,7 @@ function check_siblings(obs::TychoLegacyObs, @nospecialize(all_obs), ctx)
     return nothing
 end
 
-# Star-mapper blending response (WRITEUP §10.5): offset of the Tycho-2
+# Star-mapper blending response (HipTyc write-up, "Close pairs and bright neighbours"): offset of the Tycho-2
 # position from the primary towards the secondary, in units of the linear
 # photocentre prediction, at the bin centres; 1 inside 0.3″, 0 beyond 2.5″.
 const _TYC_BLEND_SEP = (0.3, 0.375, 0.525, 0.7, 0.95, 1.3, 2.0, 2.5)          # arcsec
@@ -554,8 +563,8 @@ reduced_lighttime_free(::Type{<:TychoLegacyObs}) = true
     legacy_early_epoch_obs(hiprow, tycho_rows=nothing; target, design=nothing,
                            transits=nothing, kwargs...)
 
-The early-epoch observation the Legacy catalogue recommends for one star,
-from its `hipparcos.parquet` row's `early_epoch_use` (dr4/v0.3 and later):
+The early-epoch observation the HipTyc catalogue recommends for one star,
+from its `hipparcos.parquet` row's `early_epoch_use`:
 
   * `"hipparcos"` → [`HipparcosLegacyObs`](@ref)`(hiprow; target, kwargs...)`;
   * `"tycho2"`    → [`TychoLegacyObs`](@ref)`(row; design, transits, target,

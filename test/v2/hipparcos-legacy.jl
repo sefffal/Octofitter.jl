@@ -1,4 +1,4 @@
-# `HipparcosLegacyObs` — Legacy-catalogue Hipparcos positions, Recipe B.
+# `HipparcosLegacyObs` — HipTyc-catalogue Hipparcos positions, Recipe B.
 #
 # The catalogue parquet is not available offline, so the row is synthesised
 # from the real Hipparcos IAD of HIP 1475 (the checked-in G23H fixture): the
@@ -133,8 +133,14 @@ end
 @testset "datum and covariance follow Recipe B" begin
     row = hl_row()
     obs = HipparcosLegacyObs(row; target=:A, kG=HL_KG, iad=HL_IAD)
-    @test obs.y[1] ≈ (row.pmra_hip - row.frame_dpmra) * row.t_star
-    @test obs.y[2] ≈ (row.pmdec_hip - row.frame_dpmdec) * row.t_star
+    # The published proper motion carries the position to t_star: the
+    # catalogue fitted frame_dra/ddec to positions moved that way, so
+    # frame_dpm* does not enter the two position rows ...
+    @test obs.y[1] ≈ row.pmra_hip * row.t_star
+    @test obs.y[2] ≈ row.pmdec_hip * row.t_star
+    # ... and is removed from the proper-motion rows.
+    obs4 = HipparcosLegacyObs(row; target=:A, kG=HL_KG, iad=HL_IAD, pm_rows=true)
+    @test collect(obs4.y) ≈ [0, 0, row.pmra_hip - row.frame_dpmra, row.pmdec_hip - row.frame_dpmdec]
     Σ = [row.hip_c_aa row.hip_c_ad; row.hip_c_ad row.hip_c_dd] .+
         [row.frame_var_aa row.frame_var_ad; row.frame_var_ad row.frame_var_dd] .+
         (HL_KG^2 - 1) .* [row.gaia_c_aa row.gaia_c_ad; row.gaia_c_ad row.gaia_c_dd]
@@ -151,13 +157,16 @@ end
         row = hl_row()
         obs = HipparcosLegacyObs(row; target=:A, kG=HL_KG, iad=HL_IAD, pm_rows)
         # Frame exactly at the datum: residual is only the rigorous-vs-linear
-        # difference over |t_star| (µas).
-        s0 = hl_sim(hl_system([obs], row), obs)
+        # difference over |t_star| (µas). The two position rows were moved to
+        # t_star with the published proper motion (hl_system's is
+        # frame-corrected), the proper-motion rows are frame-corrected.
+        pm0 = pm_rows ? (;) : (; dpmra=row.frame_dpmra, dpmdec=row.frame_dpmdec)
+        s0 = hl_sim(hl_system([obs], row; pm0...), obs)
         @test maximum(abs, s0.resid) < 1e-3
-        @test hl_ll(hl_system([obs], row), obs) ≈ obs.lognorm - s0.chi2 / 2
+        @test hl_ll(hl_system([obs], row; pm0...), obs) ≈ obs.lognorm - s0.chi2 / 2
         # Displace the barycentre: residual = y − model = −displacement.
         dra, ddec = 4.0, -2.5
-        s = hl_sim(hl_system([obs], row; dra, ddec), obs)
+        s = hl_sim(hl_system([obs], row; dra, ddec, pm0...), obs)
         @test s.resid[1] ≈ -dra + s0.resid[1] atol = 1e-4
         @test s.resid[2] ≈ -ddec + s0.resid[2] atol = 1e-4
         r = pm_rows ? [-dra, -ddec, 0, 0] : [-dra, -ddec]
