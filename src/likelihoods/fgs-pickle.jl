@@ -6,7 +6,7 @@ using LinearAlgebra
 # Consumes the `PICKLEFGS-EPOCHASTROM` FITS product (pickle-fgs
 # spec/09_octofitter_export.md): per-HST-orbit normal points as tangent-plane
 # offsets (Δα*, Δδ) [mas, ICRS] from a reference 5-parameter solution
-# (`REFSOL`, conventionally the target's Gaia DR3 row — a coordinate origin,
+# (`REFSOL`, conventionally the target's Gaia DR4 row — a coordinate origin,
 # not a prior), a dense 2m×2m covariance in factorized form, the F5ND
 # cross-filter wedge as an explicit 2-parameter nuisance with a Gaussian
 # prior, and the reference-frame offset nuisances in re-instantiable form.
@@ -80,10 +80,10 @@ wedge_y)` is the F5ND cross-filter wedge in the ideal (detector) frame with its
 per-epoch ideal→sky map `Mᵢ`.
 
 The system must carry `ra`, `dec` [deg], `plx` [mas], `pmra`, `pmdec`
-[mas/yr] variables, with `ref_epoch` equal to the REFSOL epoch (Gaia DR3:
-J2016.0). The FGS epochs are absolute in the Gaia DR3 frame (anchored
+[mas/yr] variables, with `ref_epoch` equal to the REFSOL epoch (Gaia DR4:
+J2017.5). The FGS epochs are absolute in the Gaia DR4 frame (anchored
 through the field's reference stars) and statistically independent of the
-target's own DR3 row — but see spec/09 §6 before combining with that row.
+target's own DR4 row — but see spec/09 §6 before combining with that row.
 
 Observation variables (defaults built from the file if `variables` is not
 given — pass your own to override, keeping the same names):
@@ -166,7 +166,7 @@ struct FGSEpochAstromObs{TTable<:Table,THost,TComp,TRef} <: AbstractObs
     drift_prior_mas_yr::Float64
     # embedded validation gate from the producing pipeline
     meta::@NamedTuple{target::String, plx_check_mas::Float64, plx_check_sigma::Float64,
-        chi2red_5p::Float64, chi2_ok::Bool}
+        chi2red_5p::Float64, chi2_ok::Bool, plx_measured::Bool}
 end
 
 likelihoodname(obs::FGSEpochAstromObs) = obs.name
@@ -212,7 +212,7 @@ function FGSEpochAstromObs(
             acceleration at REFSOL's rv (worth 3 mas per km/s on a product whose epochs
             are two decades from its reference epoch).
 
-            Regenerate with pickle-fgs `scripts/export_epoch_astrometry.py`. The columns
+            Regenerate with pickle-fgs `scripts/reduce_field.py`. The columns
             are a function of REFSOL and the epoch times alone, so the reduction is
             unchanged — DX/DY and every covariance come back bit-identical.""")
 
@@ -358,8 +358,10 @@ function FGSEpochAstromObs(
             plx_check_sigma=Float64(hdr["PLXCHKS"]),
             chi2red_5p=Float64(hdr["CHI2R5P"]),
             chi2_ok=hdr["CHI2OK"] == true,
+            # absent before pickle-fgs wrote series too short to measure a parallax
+            plx_measured=get(hdr, "PLXOK", true) == true,
         )
-        if !meta.chi2_ok
+        if !meta.chi2_ok && meta.plx_measured
             @warn "This FGS product shipped with its per-field validation gate FLAGGED (χ²red of the embedded 5-parameter check outside [0.5, 2.0]). The covariance may not price all structure on this field; interpret posteriors with care. See pickle-fgs spec/09 §6." meta.chi2red_5p
         end
 
@@ -414,10 +416,15 @@ function FGSEpochAstromObs(
 
         # Self-check: the file-only GLS fit must reproduce the embedded
         # validation parallax (the producing pipeline guarantees 0.002 mas
-        # closure; we allow 0.05 for numeric slack).
+        # closure; we allow 0.05 for numeric slack, or 5% of the error where
+        # a weak series makes the pipeline's nonlinear fit differ from this linear one).
         gls = fgs_gls_fit(obs)
         dplx = gls.parallax_mas - meta.plx_check_mas
-        if abs(dplx) > 0.05
+        if !meta.plx_measured
+            # One or two epochs, or a frame too weak: the positions are still data, but
+            # there is no parallax to compare. The file says so itself.
+            @info "FGS product loaded: $(meta.target), $m epochs, too few to measure a parallax on their own (no self-check)."
+        elseif abs(dplx) > max(0.05, 0.05 * meta.plx_check_sigma)
             @warn "FGS product self-check: file-only GLS parallax differs from the embedded PLXCHK — loader/format mismatch?" gls.parallax_mas meta.plx_check_mas dplx
         else
             @info "FGS product loaded: $(meta.target), $m epochs, k=$k offset nuisances $(marginalize ? "(marginalized)" : "(explicit)"). GLS self-check π = $(round(gls.parallax_mas, digits=3)) ± $(round(gls.sigma[3], digits=3)) mas (file PLXCHK $(meta.plx_check_mas) ± $(meta.plx_check_sigma); Δ = $(round(dplx, sigdigits=2)) mas)."
@@ -777,10 +784,17 @@ function fgs_gls_fit(obs::FGSEpochAstromObs)
     Lt = LowerTriangular(obs.L_noise)
     J = vcat(Lt \ A, prior_rows)
     R = vcat(Lt \ y, prior_res)
-    F = qr(J)
-    p = F \ R
-    Rinv = inv(UpperTriangular(F.R))
-    cov = Rinv * Rinv'
+    # SVD, not QR: one or two epochs leave fewer rows than parameters, or directions the data
+    # do not constrain. Those get the minimum-norm value (REFSOL's) and an infinite error,
+    # never a small one.
+    F = svd(J; full=true)
+    sv = vcat(F.S, zeros(n_par - length(F.S)))
+    free = sv .<= 1e-8 * maximum(sv)
+    p = F.V * [free[j] ? 0.0 : dot(view(F.U, :, j), R) / sv[j] for j in 1:n_par]
+    cov = F.V * Diagonal([free[j] ? 0.0 : 1 / sv[j]^2 for j in 1:n_par]) * F.V'
+    for j in findall(free), i in 1:n_par
+        abs(F.V[i, j]) > 1e-6 && (cov[i, i] = Inf)
+    end
     resid = R - J * p
     dof = length(R) - n_par
     chi2red = dof > 0 ? sum(abs2, resid) / dof : NaN
