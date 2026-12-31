@@ -61,6 +61,8 @@ HipparcosLegacyObs
 TychoLegacyObs
 tycho_scan_passes
 legacy_early_epoch_obs
+hiptyc_row
+tycho_scan_design
 hipparcos_operator
 FGSEpochAstromObs
 ```

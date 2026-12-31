@@ -67,11 +67,13 @@ TypedTables = "9d95f2ec-7b3d-5a63-8d20-e2491e220bb9"
 [weakdeps]
 Makie = "ee78f7c6-11fb-53f2-987a-cfe4a2b5a57a"
 PairPlots = "43a3c2be-4208-490b-832a-a21dcd55d7da"
+Parquet2 = "98572fba-bba0-415d-956f-fa77e587d26d"
 Pigeons = "0eb8d820-af6a-4919-95ae-11206f830c31"
 
 [extensions]
 OctofitterMakieExt = "Makie"
 OctofitterPairPlotsExt = "PairPlots"
+OctofitterParquet2Ext = "Parquet2"
 OctofitterPigeonsExt = "Pigeons"
 
 [compat]
@@ -106,6 +108,7 @@ Logging = "1"
 MCMCChains = "7"
 Makie = "0.24"
 PairPlots = "3"
+Parquet2 = "0.2"
 Pigeons = "0.4.11"
 MathTeXEngine = "0.6"
 NamedTupleTools = "0.13, 0.14"
@@ -142,6 +145,7 @@ julia = "1.11"
 [extras]
 FiniteDiff = "6a86dc24-6348-571c-b903-95158fe2bd41"
 JSON = "682c06a0-de6a-54ab-a142-c8b1cf79cde6"
+Parquet2 = "98572fba-bba0-415d-956f-fa77e587d26d"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 # Pigeons is a weakdep, so `octofit_pigeons` has no methods unless it is loaded,
@@ -153,4 +157,4 @@ Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 # Julia 1 instead, and runtests.jl runs the block
 # when it is present.
 [targets]
-test = ["Test", "FiniteDiff", "JSON"]
+test = ["Test", "FiniteDiff", "JSON", "Parquet2"]
