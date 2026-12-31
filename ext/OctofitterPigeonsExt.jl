@@ -45,14 +45,27 @@ function Pigeons.initialization(model::Octofitter.LogDensityModel, rng::Abstract
     return initial_θ_t
 end
 
+const _MAX_REFERENCE_DRAWS = 100_000
+
 # Valid for the reference model only.
 function Pigeons.sample_iid!(model_reference::Octofitter.LogDensityModel, replica, shared)
     if _has_non_sampleable_priors(model_reference)
         Pigeons.step!(shared.explorer, replica, shared)
     else
-        θ = model_reference.sample_priors(replica.rng)
-        θ_t = model_reference.link(θ)
-        replica.state .= θ_t
+        # The reference density is zero wherever the model is undefined, and the
+        # declared priors may reach there, so draw until inside. A state of zero
+        # density under both the reference and the target would stop Pigeons at
+        # the next swap, whose ratio is -Inf - -Inf.
+        for _ in 1:_MAX_REFERENCE_DRAWS
+            θ = model_reference.sample_priors(replica.rng)
+            θ_t = model_reference.link(θ)
+            if isfinite(model_reference.ℓπcallback(θ_t))
+                replica.state .= θ_t
+                return
+            end
+        end
+        error("None of $_MAX_REFERENCE_DRAWS draws from the priors are inside the model's domain. " *
+              "Construct the model with `verbosity=1` to see which variable is responsible.")
     end
 end
 
@@ -89,7 +102,7 @@ end
 
 function Pigeons.default_reference(target::Octofitter.LogDensityModel)
     reference_sys = Octofitter.prior_only_model(target.system)
-    reference = Octofitter.LogDensityModel(reference_sys; verbosity=0)
+    reference = Octofitter.LogDensityModel(reference_sys; verbosity=0, prior_checks=0)
     reference.starting_points = target.starting_points
     return reference
 end
@@ -274,15 +287,19 @@ Base.@nospecializeinfer function _octofit_pigeons_childprocess(
     @nospecialize
 
     # A worker is a fresh process, so the parent's `_kepsolve_use_threads`
-    # setting does not reach it — globals are not serialized with the model.
-    # Pigeons `include`s path-valued dependencies in the worker after loading
-    # the module-valued ones, which is exactly the hook needed to set the flag
-    # once Octofitter is loaded there.
-    if threads_per_process > 1
-        worker_init = joinpath(mktempdir(), "octofitter-worker-init.jl")
-        write(worker_init, "Octofitter._kepsolve_use_threads[] = Threads.nthreads() > 1\n")
-        worker_dependencies = vcat(worker_dependencies, worker_init)
-    end
+    # setting does not reach it, nor does its tally of rejected proposals come
+    # back — globals are not serialized with the model. Pigeons `include`s
+    # path-valued dependencies in the worker after loading the module-valued
+    # ones, which is exactly the hook needed once Octofitter is loaded there.
+    # The workers are local processes, so they can leave their tallies in a
+    # temporary directory for this one to add up.
+    worker_dir = mktempdir()
+    worker_init = joinpath(worker_dir, "octofitter-worker-init.jl")
+    write(worker_init, """
+        Octofitter._kepsolve_use_threads[] = Threads.nthreads() > 1
+        atexit(() -> Octofitter._write_rejections($(repr(worker_dir))))
+        """)
+    worker_dependencies = vcat(worker_dependencies, worker_init)
 
     cpus = n_processes * threads_per_process
     desc = threads_per_process == 1 ? "$n_processes worker processes" :
@@ -314,6 +331,7 @@ Base.@nospecializeinfer function _octofit_pigeons_childprocess(
     end
     pt = Pigeons.load(result)
     stop_time = time()
+    Octofitter._report_rejections(Octofitter._read_rejections(worker_dir))
 
     mcmcchains = Chains(pt.inputs.target, pt)
     mcmcchains_with_info = MCMCChains.setinfo(
@@ -335,8 +353,10 @@ Base.@nospecializeinfer function Octofitter.octofit_pigeons(
     @nospecialize
 
     start_time = time()
+    Octofitter._reset_rejections!()
     pt = pigeons(pt)
     stop_time = time()
+    Octofitter._report_rejections()
 
     mcmcchains = Chains(pt.inputs.target, pt)
     mcmcchains_with_info = MCMCChains.setinfo(
@@ -360,8 +380,10 @@ Base.@nospecializeinfer function Octofitter.octofit_pigeons(
     _set_kepsolve_threading!(inputs.target.system, inputs.multithreaded)
 
     start_time = time()
+    Octofitter._reset_rejections!()
     pt = pigeons(inputs)
     stop_time = time()
+    Octofitter._report_rejections()
 
     mcmcchains = Chains(inputs.target, pt)
     mcmcchains_with_info = MCMCChains.setinfo(
