@@ -90,6 +90,10 @@ if TEST_MODE in ("all", "unit")
     @testset "Tycho-2 Legacy catalogue" begin
         include("v2/tycho-legacy.jl")
     end
+    # After the two files above: it reuses their synthetic rows.
+    @testset "HipTyc catalogue access" begin
+        include("v2/hiptyc-catalogue.jl")
+    end
     @testset "HST FGS epoch astrometry" begin
         include("v2/fgs.jl")
     end
