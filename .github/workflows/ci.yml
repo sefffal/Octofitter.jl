@@ -124,6 +124,38 @@ jobs:
           GKSwstype: 100
         run: julia --project=. --color=yes test/runtests.jl
 
+  # OctofitterRadialVelocity is a registered package with its own test suite,
+  # and nothing above runs it: `Pkg.test()` on the root resolves only core.
+  # It is tested here against the core in this checkout, not the registered one.
+  radial-velocity:
+    name: OctofitterRadialVelocity - Julia 1 - ubuntu-latest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: sefffal/PlanetOrbits.jl
+          ref: master
+          path: .planetorbits-v2
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+          arch: x64
+      - uses: julia-actions/cache@v3
+      - name: Install against the checked-out Octofitter
+        run: |
+          julia --project=OctofitterRadialVelocity --color=yes -e '
+            using Pkg
+            Pkg.develop([
+                PackageSpec(path=joinpath(pwd(), ".planetorbits-v2")),
+                PackageSpec(path=pwd()),
+            ])
+            Pkg.instantiate()'
+      - name: Run the OctofitterRadialVelocity test suite
+        env:
+          DATADEPS_ALWAYS_ACCEPT: true
+        run: julia --project=OctofitterRadialVelocity --color=yes -e 'using Pkg; Pkg.test()'
+
   # The Pigeons extension on Windows, scoped to just its own test file. The
   # point is the `cores=` worker-process path: on Windows MPI.jl launches
   # through MicrosoftMPI_jll rather than MPICH_jll, and this job is the cheap
