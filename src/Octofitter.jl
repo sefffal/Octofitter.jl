@@ -119,6 +119,7 @@ include("likelihoods/hipparcos-iad.jl")
 include("likelihoods/hipparcos-obs.jl")
 include("likelihoods/hipparcos-legacy.jl")
 include("likelihoods/tycho-legacy.jl")
+include("likelihoods/hiptyc-catalogue.jl")
 include("likelihoods/g23h.jl")
 # `HGCAObs` is a helper constructor over `G23HObs`; it must see it.
 include("likelihoods/hgca-compat.jl")
@@ -282,6 +283,8 @@ Place `using AppleAccelerate` at the start of your script to suppress this messa
     # List DataDeps here.
     # These are optional, automatic downloads required for certain
     # functionality.
+    _register_hiptyc_datadeps()
+
     register(DataDep("HGCA_eDR3",
         """
         Dataset: Hipparcos Gaia Catalog of Accelerations
