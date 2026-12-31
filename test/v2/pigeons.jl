@@ -56,6 +56,16 @@ end
               methods(octofit_pigeons))
 end
 
+@testset "pathfinder runs on a replica's random number generator" begin
+    # With no starting points set, `octofit_pigeons` initializes the model using a
+    # Pigeons replica's own generator. Pathfinder could not copy it, so every
+    # chain started from the same point (#184).
+    model = Octofitter.LogDensityModel(pg_system(); verbosity=0)
+    rng = Pigeons.SplittableRandom(1)
+    @test_logs min_level=Base.CoreLogging.Warn Pigeons.initialization(model, rng, 1)
+    @test length(unique(model.starting_points)) > 10
+end
+
 @testset "a tempered fit runs and returns a usable chain" begin
     sys = pg_system()
     model = Octofitter.LogDensityModel(sys; verbosity=0)
