@@ -233,6 +233,7 @@ frame_offset_alongscan
 Octofitter.gp_condition
 Octofitter.gp_ln_like
 Octofitter.gp_predict
+Octofitter.gp_direct_ln_like
 ```
 
 ## Retired names

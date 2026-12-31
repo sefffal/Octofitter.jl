@@ -158,6 +158,63 @@ end
     @test ll_of(obs2) ≈ logpdf(MvNormal(Symmetric(Σ2)), resid) rtol = 1e-8
 end
 
+# Octofitter#178: the likelihood used to factorize onto the heap, and threaded
+# sampling then collected so often that it hit a GC race in Julia < 1.13
+# (JuliaLang/julia#62627). A crash is not testable; the allocation behind it is.
+direct_ll_allocated(gp, x, σ², y, buf) =
+    @allocated Octofitter.gp_direct_ln_like(gp, x, σ², y, buf)
+
+@testset "Celerite direct likelihood: same value, no allocation" begin
+    RT, CT, SHO = Celerite.RealTerm, Celerite.ComplexTerm, Celerite.SHOTerm
+    rng = Random.Xoshiro(178)
+    x = sort(rand(rng, 80) .* 3000 .+ 50000)
+    y = 10 .* randn(rng, 80)
+    σ² = 1 .+ 4 .* rand(rng, 80)
+    kernels = (
+        RT(log(36.0), log(1 / 400)),
+        CT(log(20.0), log(0.3), log(1 / 90), log(2π / 11)),
+        SHO(log(3.0), log(4.0), log(2π / 11)),      # underdamped: one complex set
+        SHO(log(3.0), log(0.2), log(2π / 11)),      # overdamped: two real sets
+        RT(log(30.0), log(1 / 60)) + CT(log(15.0), -Inf, log(1 / 60), log(2π / 11)),
+        RT(1.0, -4.0) + SHO(1.0, 1.0, -1.0) + CT(2.0, -Inf, -3.0, -1.0),
+        RT(1.0, -4.0) * CT(2.0, -Inf, -3.0, -1.0),  # no methods of its own
+    )
+    buf = Octofitter.Bumper.SlabBuffer()
+    for kernel in kernels
+        gp = Celerite.CeleriteGP(kernel)
+        ll = Octofitter.gp_direct_ln_like(gp, x, σ², y, buf)
+        K = Celerite.get_matrix(gp, x) + Diagonal(σ²)
+        @test ll ≈ logpdf(MvNormal(Symmetric(K)), y) rtol = 1e-9
+        fx = Octofitter.gp_condition(Celerite.CeleriteGP(kernel), x, σ²)
+        @test ll ≈ Octofitter.gp_ln_like(fx, y) rtol = 1e-11
+        kernel isa Celerite.TermProduct && continue
+        direct_ll_allocated(gp, x, σ², y, buf)
+        @test direct_ll_allocated(gp, x, σ², y, buf) == 0
+    end
+
+    # Not positive definite: `compute!` throws, the direct path scores -Inf.
+    bad = CT(0.0, log(50.0), log(1 / 90), log(2π / 11))
+    small = fill(1e-2, 80)
+    @test_throws DomainError Octofitter.gp_condition(Celerite.CeleriteGP(bad), x, small)
+    @test Octofitter.gp_direct_ln_like(Celerite.CeleriteGP(bad), x, small, y, buf) == -Inf
+end
+
+@testset "Celerite: a likelihood call does not allocate per epoch" begin
+    n = 500
+    ep = collect(range(50000.0, 58000.0, length=n))
+    kernel = Celerite.RealTerm(log(36.0), log(1 / 400))
+    obs = RadialVelocityObs((epoch=ep, rv=7 .* sinpi.(ep ./ 900), σ_rv=fill(2.0, n));
+        target=:A, ref=Barycentre, name="rv",
+        gaussian_process=θ_obs -> Celerite.CeleriteGP(kernel),
+        variables=@variables begin jitter ~ LogUniform(0.1, 10) end)
+    model = Octofitter.LogDensityModel(fixed_system(; obs=[obs]); autodiff=false, verbosity=0)
+    ℓπ_allocated(f, θ) = @allocated f(θ)
+    θ = model.link(model.sample_priors(Random.Xoshiro(0)))
+    ℓπ_allocated(model.ℓπcallback, θ)
+    # Under 4 bytes per epoch; the heap factorization needed over 200.
+    @test ℓπ_allocated(model.ℓπcallback, θ) < 2000
+end
+
 @testset "Celerite cross-validation: the held-out point is conditioned on the rest" begin
     reflex, resid, σ = gp_data()
     log_a, log_c = log(36.0), log(1 / 400)
