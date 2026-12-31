@@ -35,6 +35,9 @@ pickle-fgs pipeline (`PICKLEFGS-EPOCHASTROM` format; see pickle-fgs
 bodies whose light may blend into that source, and `ref` is what the host's
 reflex is measured against — `Barycentre` by default.
 
+The host's reflex always includes every body of the system. `companions` matters
+only for light, so a dark companion may be listed or left out.
+
 Companion flux ratios come from the same three-tier lookup [`G23HObs`](@ref)
 documents, in the `:FGS` band: this observation's own `fluxratio` vector,
 then a system-level vector of that name, then the bodies' own `flux_FGS`
@@ -362,7 +365,7 @@ function FGSEpochAstromObs(
             plx_measured=get(hdr, "PLXOK", true) == true,
         )
         if !meta.chi2_ok && meta.plx_measured
-            @warn "This FGS product shipped with its per-field validation gate FLAGGED (χ²red of the embedded 5-parameter check outside [0.5, 2.0]). The covariance may not price all structure on this field; interpret posteriors with care. See pickle-fgs spec/09 §6." meta.chi2red_5p
+            @warn "The star's motion in this FGS product is not described by parallax and proper motion alone, with the file's own errors (χ²red of its 5-parameter fit is outside [0.5, 2.0]). That is expected for a star with a companion that moves it, if the model includes the companion. Otherwise the errors may be wrong: see the notes on this star in the index of the pickle-fgs release." meta.chi2red_5p
         end
 
         if isnothing(variables)
@@ -544,7 +547,11 @@ function _fgs_model!(
     # Test the primal: a differentiated zero mass is a Dual whose value is
     # zero but whose partials are not, so `iszero` on it is false.
     active = map(c -> !iszero(PlanetOrbits._primal(masses[c.idx])), comps)
-    if any(active)
+    # Skip only when nothing can move the host: `companions` lists the bodies whose
+    # light may blend in, not the bodies whose mass matters. The host's reflex is due to
+    # every body in the system, so an empty (or massless) `companions` is no reason to
+    # leave it out.
+    if any(active) || !_g23h_static_source(reference, hostref)
         f = _g23h_fluxratios(θ_obs, :fluxratio, Val(:FGS), sys,
             hostref.idx, cidx, active, T)
         photo = _g23h_photocentre(sys, hostref.idx, cidx, f, T)
