@@ -1,14 +1,82 @@
-# [Hipparcos IAD](@id fit-hipparcos)
+# [Hipparcos and Tycho-2](@id fit-hipparcos)
 
-This tutorial explains how to model Hipparcos intermediate astrometric data (IAD) with
-[`HipparcosIADObs`](@ref). The first example reproduces the catalog values of position,
-parallax, and proper motion. The second uses Hipparcos to constrain the mass of a directly
-imaged planet.
+The Hipparcos satellite measured star positions from late 1989 to 1993. That is 26 years before
+the middle of Gaia DR4, which makes its data valuable for companions on long orbits. There are
+two ways to use it:
 
-You can also model Hipparcos IAD jointly with Gaia and HGCA proper motion anomaly with 
-[`G23HObs`](@ref).
+* **[Together with Gaia DR4](@ref hiptyc)**: use the star's Hipparcos or Tycho-2 *position*,
+  calibrated against Gaia, with [`HipparcosLegacyObs`](@ref) or [`TychoLegacyObs`](@ref).
+* **[On its own](@ref hipparcos-iad)**: model the individual Hipparcos measurements, the
+  intermediate astrometric data (IAD), with [`HipparcosIADObs`](@ref).
 
-## The frame offset block
+Don't use both for the same star in one model. They contain the same measurements.
+
+## [An early position to go with Gaia DR4](@id hiptyc)
+
+Hipparcos and Gaia do not share one reference frame, and some of the published errors are too small.
+Compared directly, a Hipparcos and a Gaia position would show motion that is not there. The
+**HipTyc Catalogue** (v0.5, [doi:10.5281/zenodo.25732223](https://doi.org/10.5281/zenodo.25732223),
+CC BY-NC 4.0) corrects for this. For 117,955 Hipparcos and 2.5 million Tycho-2 entries it gives
+the frame correction at the star's position, and calibrated errors, against Gaia DR4.
+
+Download the files you need from its [release page](https://github.com/sefffal/HipTyc/releases/tag/v0.5).
+For most stars that is `dr4_v0.5_hipparcos.parquet` (118 MB):
+
+```julia
+using Parquet2, DataFrames
+hipparcos = DataFrame(Parquet2.Dataset("dr4_v0.5_hipparcos.parquet"); copycols=false)
+row = hipparcos[findfirst(==(16537), hipparcos.hip), :]   # ϵ Eridani
+```
+
+The column `early_epoch_use` says which measurement to use for your star:
+
+| `early_epoch_use` | Meaning | Observation |
+|---|---|---|
+| `"hipparcos"` | Hipparcos published a standard single-star solution | [`HipparcosLegacyObs`](@ref) |
+| `"tycho2"` | It did not, for instance because it saw the star accelerate; use the Tycho-2 position | [`TychoLegacyObs`](@ref) |
+| `"none"` | Neither is usable | |
+
+A `HipparcosLegacyObs` needs only the row:
+
+```julia
+hip_obs = HipparcosLegacyObs(row; target=A, blends=(b,), ref=Barycentre)
+```
+
+A Tycho-2 position is an average over every time the satellite's star mapper crossed the star.
+`TychoLegacyObs` averages the model in the same way, so it also needs the star's *scan design*.
+For a star in the Hipparcos catalogue:
+
+```julia
+tycho2    = DataFrame(Parquet2.Dataset("dr4_v0.5_tycho2.parquet"); copycols=false)       # 1.1 GB
+designs   = DataFrame(Parquet2.Dataset("v1/tycho2_design.parquet"); copycols=false)       # from tycho2_scan_design_v1.tar
+crossings = DataFrame(Parquet2.Dataset("v1/hip_transits.parquet"); copycols=false)        # the same
+
+tyc_row  = tycho2[findfirst(==(row.tyc_recommended), tycho2.tyc), :]
+design   = designs[findfirst(==(tyc_row.tyc), designs.tyc), :]
+transits = crossings[crossings.hip .== design.hip, :]
+tyc_obs  = TychoLegacyObs(tyc_row; design, transits, target=A, blends=(b,), ref=Barycentre)
+```
+
+[`legacy_early_epoch_obs`](@ref) reads `early_epoch_use` and picks between the two. For a star
+that is only in Tycho-2, make `transits` with [`tycho_scan_passes`](@ref).
+
+The system block needs a [full absolute frame](@ref dr4-absolute). Two tutorials show complete
+models: [RV, DR4 and Hipparcos](@ref fit-rv-dr4) uses a Hipparcos position, and
+[Astrometry, DR4, and RV](@ref astrom-dr4-rv) a Tycho-2 one.
+
+!!! warning "Gaia must enter only once"
+    HipTyc also lists the long-term proper motion between Hipparcos and Gaia, and its
+    difference from Gaia's own. Those columns contain Gaia's catalogue solution, so do not
+    combine them with Gaia epoch astrometry. The two observations above read only the
+    Hipparcos or Tycho-2 side.
+
+## [Hipparcos on its own](@id hipparcos-iad)
+
+The rest of this page models the individual Hipparcos measurements. The first example
+reproduces the catalog values of position, parallax, and proper motion. The second uses
+Hipparcos to constrain the mass of a directly imaged planet.
+
+### The frame offset block
 
 Hipparcos IAD fits allow you to specify variables for the 5 parameter solutions. This lets you marginalize over Hipparcos IAD reference frame systematics if you're combining this data with other absolute astrometry. If you only have Hipparcos IAD absolute astrometry, you can just set these to zero or forward the system reference frame ones (like `plx`):
 
@@ -21,7 +89,7 @@ Hipparcos IAD fits allow you to specify variables for the 5 parameter solutions.
 | `hip_iad_jitter` | excess per-transit dispersion, added in quadrature | `~ LogUniform(0.001, 100)` |
 
 
-## Reproduce Catalog Values
+### Reproduce Catalog Values
 
 This is the so-called "Nielsen" test from Nielsen et al (2020) and shown in the Orbitize! docs. It re-fits the IAD to get back the original Hipparcos 5-parameter solution as a test.
 
@@ -131,13 +199,12 @@ HIP 21547's published five-parameter solution to well within 1σ on all five:
 | `iad_pmra` [mas/yr] | 44.21 ± 0.33 | 44.22 ± 0.34 |
 | `iad_pmdec` [mas/yr] | −64.39 ± 0.26 | −64.39 ± 0.27 |
 
-!!! note 
+!!! note
     `HipparcosIADObs` defaults to `recalibrate=false`, so it reproduces the
-    published catalog data as-is. `G23HObs` applies the Brandt, Michalik & Brandt shift
-    (+0.140 mas on the residuals, 2.25 mas of extra dispersion) unconditionally; pass
-    `recalibrate=true` here to match its `:iad_hip` channel exactly.
+    published catalog data as-is. `recalibrate=true` applies the recalibration of
+    Brandt, Michalik & Brandt (+0.140 mas on the residuals, 2.25 mas of extra dispersion).
 
-## Constrain Planet Mass
+### Constrain Planet Mass
 
 We now allow the planet to have a non-zero mass and a free orbit. We start by specifying
 relative astrometry data on the planet, collated by Jason Wang and co. on
@@ -248,6 +315,6 @@ println("b mass [Mjup]: ", round.(quantile(mass_mjup, (0.16, 0.5, 0.84)), digits
 
 ## See Also
 
-- [Joint Gaia-Hipparcos (G23H)](@ref fit-g23h) — the same abscissae as one channel of a
-  joint Gaia + Hipparcos fit.
-- [Proper Motion Anomaly](@ref fit-pma) — HGCA-style proper motion anomaly.
+- [Gaia DR4 Epoch Astrometry](@ref fit-dr4)
+- [Fit RV, Gaia DR4, and Hipparcos](@ref fit-rv-dr4)
+- [Astrometry, Gaia DR4, and RV](@ref astrom-dr4-rv)

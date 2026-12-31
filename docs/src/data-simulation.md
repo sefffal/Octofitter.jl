@@ -292,33 +292,36 @@ Note that the host star's mass is `A_mass`: it is an ordinary variable of the `A
 
 The same three steps — build a model with real epochs, draw parameters, call `generate_from_params` — work for Gaia and Hipparcos absolute astrometry. Two practical differences are worth knowing before you try:
 
-* Those likelihoods contribute a large block of their own nuisance variables (per-transit
-  selection latents, calibration noise terms). Build your parameter NamedTuple with
+* Those likelihoods contribute nuisance variables of their own (a jitter, and calibration
+  terms). Build your parameter NamedTuple with
   `drawfrompriors(sys; overrides=…)`, as above, rather than writing it out.
-* `G23HObs` and `HGCAObs` need the **full absolute frame** in the system block —
-  `plx`, `ra`, `dec`, `pmra`, `pmdec`, `rv` and `ref_epoch`, all seven. A partial frame
+* `HipparcosLegacyObs` and `TychoLegacyObs` need the **full absolute frame** in the system
+  block — `plx`, `ra`, `dec`, `pmra`, `pmdec`, `rv` and `ref_epoch`, all seven. A partial frame
   is an error, because the model has no way to place the source on the sky without it.
 
 ```julia
-pma_obs = HGCAObs(; gaia_id=756291174721509376, target=A, blends=(b,), ref=Barycentre)
+gaia_obs = GaiaDR4AstromObs(transits; target=Photocentre(:G), ref=Barycentre)
+hip_obs = HipparcosLegacyObs(row; target=A, blends=(b,), ref=Barycentre)
 
 sys = System(
-    name="HD91312_pma_simulation",
+    name="absolute_simulation",
     bodies=[A, b],
-    observations=[pma_obs, astrom_obs, rvlike],
+    observations=[gaia_obs, hip_obs, astrom_obs, rvlike],
     variables=@variables begin
-        plx ~ gaia_plx(gaia_id=756291174721509376)
-        ra  = 158.30707896392835
-        dec = 40.42555422701387
-        pmra  ~ Normal(-137, 10)
-        pmdec ~ Normal(2, 10)
+        plx ~ Uniform(20, 45)
+        Δra_mas  ~ Normal(0, 1000)
+        Δdec_mas ~ Normal(0, 1000)
+        ra  = $ra0 + Δra_mas / (3.6e6 * cosd($dec0))
+        dec = $dec0 + Δdec_mas / 3.6e6
+        pmra  ~ Uniform(-237, -37)
+        pmdec ~ Uniform(-98, 102)
         rv = 0.0
-        ref_epoch = Octofitter.meta_gaia_DR3.ref_epoch_mjd
+        ref_epoch = 57936.375
     end
 )
 ```
 
-`A` and `b` each need a `flux_G` and a `flux_Hp` variable for this — the companion's flux ratios are read from the bodies now rather than from a vector on the observation. Setting the host's to `1.0` and a dark companion's to `0.0` reproduces the usual case.
+`A` and `b` each need a `flux_G` and a `flux_Hp` variable for this: the companion's flux ratios are read from the bodies. Set the host's to `1.0` and a dark companion's to `0.0`. [Fit RV, Gaia DR4, and Hipparcos](@ref fit-rv-dr4) shows where `transits`, `row`, `ra0` and `dec0` come from.
 
 For a fully worked absolute-astrometry simulation, including how to build a realistic scan law and noise model for a chosen target, see [Simulating and Fitting Gaia DR4 Data](@ref data-simulation-dr4).
 

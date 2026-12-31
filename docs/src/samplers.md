@@ -75,8 +75,8 @@ between a reference distribution (the prior, or a fitted variational reference) 
 posterior. The reference is easy to move around in, and replicas swap up and down the
 ladder, so a mode that HMC could never reach — it can only jump 2–3σ gaps — stays
 reachable. That is why the multimodal tutorials in this manual
-([likelihood maps](@ref fit-likemap), [proper motion anomaly](@ref fit-pma),
-[detection limits](@ref detection-limits), [G23H](@ref fit-g23h)) all sample this way.
+([likelihood maps](@ref fit-likemap), [Gaia DR4 epoch astrometry](@ref fit-dr4),
+[detection limits](@ref detection-limits)) all sample this way.
 
 Two further reasons to reach for it:
 

@@ -1,7 +1,7 @@
 # Run one manual page's `@example` blocks locally, the way Documenter would.
 #
 #     julia --project=docs docs/run-page.jl cross-validation.md
-#     julia --project=docs docs/run-page.jl rv.md extract-phot-astrom.md
+#     julia --project=docs docs/run-page.jl rv-dr4.md extract-phot-astrom.md
 #
 # A full `docs/make.jl` takes hours because it runs real MCMC on every tutorial.
 # When you have broken (or are fixing) *one* page, this runs just that page:

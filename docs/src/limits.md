@@ -1,36 +1,25 @@
 # [Detection Limits](@id detection-limits)
 
-!!! warning
-    This tutorial is a work in progress.
-
 This guide shows how to calculate detection limits, in mass, or in photometry, as a function of orbital parameters for different combinations of data.
 
 There are a few use cases for this:
 
 * Mass limit vs semi-major axis given one or more images and/or contrast curves
 * Mass limit vs semi-major axis given an RV non-detection
-* Mass limit vs semi-major axis given proper motion anomaly from the Hipparcos-Gaia astrometry
+* Mass limit vs semi-major axis given Gaia DR4 epoch astrometry
 * Any combination of the above
 
 The recipe is the same in every case: build a model in which the companion's *brightness* is derived from its **mass** through an evolutionary model, fit the data, and read off which masses survive.
 
 !!! note "About the target and the data on this page"
-    The star is Gaia DR3 `6166183842771027328` (HIP 65808), a ~32 pc solar-type
-    dwarf. It is chosen because its proper motion is a **non-detection**: the HGCA
-    χ² is 17.8 and every Hipparcos/Hipparcos–Gaia/DR3 channel sits within ~3σ of
-    the long-term trend, so the PMA posterior below is a genuine *upper limit* —
-    the broad envelope the other data sets are compared against. Do not retarget
-    this page onto a star with a real astrometric companion (HD 91312, used by
-    [Fit Proper Motion Anomaly](@ref fit-pma), has a 16σ anomaly): the PMA
-    posterior then pins itself to the top of the mass prior and the page stops
-    demonstrating anything.
+    The star is HIP 93185 (HD 176377), a solar-type dwarf 24 pc away. We chose it because
+    Gaia DR4 sees **no** companion: a single star explains its epoch astrometry down to the
+    measurement noise, and its Hipparcos position agrees with Gaia's motion. The absolute
+    astrometry below is real.
 
-    So that the page builds offline it reads the Hipparcos–Gaia catalog subset and
-    the cached scan-law forecast that ship with Octofitter's tests, together with
-    the example L′ contrast image from [Fitting Images](@ref fit-images) — which is
-    a stand-in, not a real observation of this star. For a real target you simply
-    drop the `catalog=` and `forecast_table=` keywords and Octofitter fetches both
-    itself.
+    The L′ contrast image is the example from [Fitting Images](@ref fit-images). It is a
+    stand-in, not a real observation of this star, and so is the age of 10 Myr we give the
+    star to go with it.
 
 ```@example 1
 using Octofitter
@@ -41,7 +30,6 @@ using CairoMakie
 using PairPlots
 using Statistics
 using Pigeons
-using Arrow, DataFrames, CSV # hide
 ```
 
 
@@ -60,11 +48,24 @@ const sonora_temp_mass_L = Octofitter.sonora_photometry_interpolator(:Keck_L′)
     the end of the grid and quietly returns `NaN`. Pass `mass_unit=:Mjup` to the
     constructors if you would rather keep a script in Jupiter masses.
 
-## Proper Motion Anomaly Data
+## Gaia DR4 and Hipparcos Data
 
-We start by defining and sampling from a model that only includes the Hipparcos-Gaia proper motion anomaly.
+We start with a model that only includes absolute astrometry: Gaia DR4 epoch astrometry, and
+the star's Hipparcos position. The [Gaia DR4](@ref fit-dr4) and
+[Hipparcos and Tycho-2](@ref hiptyc) tutorials explain how to get both for your own star.
 
-`HGCAObs` is a helper over the joint Gaia-Hipparcos likelihood [`G23HObs`](@ref), restricted to the six HGCA channels. It models the actual Gaia and Hipparcos scan epochs; `freeze_epochs=true` below fixes the epoch selection, which is much faster and is what makes a detection-limit sweep practical.
+```@example 1
+gaia_id = 2041085973668754176   # HIP 93185
+include(joinpath(@__DIR__, "data", "tutorial-data.jl")) # hide
+# For your own star: ccd = read_dr4_epoch_astrometry("your-download.csv")
+ccd = tutorial_dr4(gaia_id)
+transits = reduce_dr4_transits(ccd)
+hiptyc = tutorial_hiptyc_hipparcos(93185)
+(; hiptyc.early_epoch_use, hiptyc.chi2_dpm_g_hg)
+```
+
+The χ² of the difference between the star's Gaia proper motion and its mean motion since
+Hipparcos has two degrees of freedom, so this value is unremarkable: a non-detection.
 
 ```@example 1
 A = Body(
@@ -85,69 +86,53 @@ B = Body(
         e ~ Uniform(0,0.9)
         ω ~ Uniform(0,2pi)
         i ~ Sine()                # The Sine() distribution is defined by Octofitter
-        Ω ~ Uniform(0,pi)
+        Ω ~ Uniform(0,2pi)
         θ ~ Uniform(0,2pi)
-        epoch = 57423.0           # epoch of the Gaia measurement
+        epoch = 57423.0
         flux_G  = 0.0             # dark to Gaia...
         flux_Hp = 0.0             # ...and to Hipparcos
     end
 )
 
-gaia_id = 6166183842771027328   # HIP 65808 -- see the note above
-catalog = DataFrame(Arrow.Table(joinpath(@__DIR__, "..", "..", "test", "G23H-test-subset.feather"))) # hide
-gost = CSV.read(joinpath(@__DIR__, "GOST-202.33684537818345--35.571314001279916-dr3.csv"), Table, normalizenames=true) # hide
-forecast = Table( # hide
-    epoch = Octofitter.jd2mjd.(gost.ObservationTimeAtBarycentre_BarycentricJulianDateInTCB_), # hide
-    scanAngle_rad = gost.scanAngle_rad_, # hide
-    parallaxFactorAlongScan = gost.parallaxFactorAlongScan, # hide
-) # hide
-nothing # hide
-
-pma = HGCAObs(;
-    gaia_id = gaia_id,
-    target = A,
-    blends = (B,),
-    ref = Barycentre,
-    freeze_epochs = true,       # faster but approximate; set false for real use
-    catalog = catalog,          # hide
-    forecast_table = forecast,  # hide
-)
+gaia_obs = GaiaDR4AstromObs(transits;
+    target = Photocentre(:G), ref = Barycentre, name = "GaiaDR4", bp_rp = 0.76)
+hip_obs = HipparcosLegacyObs(hiptyc; target = A, blends = (B,), ref = Barycentre)
 nothing # hide
 ```
 
-The system block supplies the frame. `G23HObs` (and therefore `HGCAObs`) needs the reference point's proper motion, which means a **full** absolute frame: `plx, ra, dec, pmra, pmdec, rv, ref_epoch`. Declaring only some of them is a build-time error: Octofitter will not guess at half a frame.
+Comparing positions 26 years apart needs a **full** absolute frame in the system block:
+`plx, ra, dec, pmra, pmdec, rv, ref_epoch`. Declaring only some of them is an error.
 
 ```@example 1
-cat = pma.catalog
+ra0, dec0 = first(transits.ra0), first(transits.dec0)   # DR4's reference point for this star
 
-HD_pma = System(
-    name="limits_pma",
+sys_astrom = System(
+    name="limits_astrom",
     bodies=[A, B],
-    observations=[pma],
+    observations=[gaia_obs, hip_obs],
     variables=@variables begin
-        M_pri ~ truncated(Normal(0.95, 0.05), lower=0.1)    # M⊙
+        M_pri ~ truncated(Normal(1.0, 0.05), lower=0.1)    # M⊙
         M_sec ~ LogUniform(0.2mjup, 65mjup)                # M⊙ -- note the units!
 
-        plx ~ truncated(Normal(cat.parallax, cat.parallax_error), lower=0.1)
-        ra  = $(cat.ra)
-        dec = $(cat.dec)
+        plx ~ Uniform(35, 50)
+        Δra_mas  ~ Normal(0, 1000)
+        Δdec_mas ~ Normal(0, 1000)
+        ra  = $ra0 + Δra_mas / (3.6e6 * cosd($dec0))
+        dec = $dec0 + Δdec_mas / 3.6e6
         # Wide priors on the centre-of-mass proper motion: the data constrain these.
-        pmra  ~ Uniform(cat.pmra_dr3 - 100, cat.pmra_dr3 + 100)
-        pmdec ~ Uniform(cat.pmdec_dr3 - 100, cat.pmdec_dr3 + 100)
-        rv = $(isnan(cat.radial_velocity) ? 0.0 : cat.radial_velocity * 1e3)   # m/s
-        ref_epoch = $(Octofitter.meta_gaia_DR3.ref_epoch_mjd)
+        pmra  ~ Uniform(-44, 156)
+        pmdec ~ Uniform(94, 294)
+        rv = $(1e3 * hiptyc.rv_used)   # m/s
+        ref_epoch = 57936.375          # J2017.5
     end
 )
-model_pma = Octofitter.LogDensityModel(HD_pma)
+model_astrom = Octofitter.LogDensityModel(sys_astrom)
 ```
-
-!!! warning "`pmra` and `pmdec` are frame variables"
-    Use wide priors on `pmra`/`pmdec`. the data will constrain them.
 
 Sample:
 ```@example 1
-init_pma = initialize!(model_pma)
-chain_pma, pt = octofit_pigeons(model_pma, n_chains=16, n_chains_variational=16, n_rounds=12)
+init_astrom = initialize!(model_astrom)
+chain_astrom, pt = octofit_pigeons(model_astrom, n_chains=32, n_chains_variational=0, variational=nothing, explorer=SliceSampler(), n_rounds=11)
 nothing # hide
 ```
 
@@ -156,10 +141,10 @@ Plot the marginal mass vs. semi-major axis posterior with contours using PairPlo
 pairplot(
     PairPlots.Series(
         (;
-            sma=log.(chain_pma[:B_a][:],),
-            mass=log.(chain_pma[:B_mass][:] ./ mjup),
+            sma=log10.(chain_astrom[:B_a][:],),
+            mass=log10.(chain_astrom[:B_mass][:] ./ mjup),
         ),
-        label="PMA",
+        label="DR4 + Hipparcos",
         color=Makie.wong_colors()[1],
     )=>(
         PairPlots.Scatter(markersize=3,alpha=0.35),
@@ -167,11 +152,31 @@ pairplot(
         PairPlots.MarginStepHist(),
     ),
     labels=Dict(
-        :sma=>"log Semi-major axis [au]",
-        :mass=>"log Mass [Mⱼᵤₚ]"
+        :sma=>"log₁₀ Semi-major axis [au]",
+        :mass=>"log₁₀ Mass [Mⱼᵤₚ]"
     )
 )
 ```
+
+The empty corner is what the data rule out. As a number, here is the mass below which 95% of
+the posterior lies, in bins of semi-major axis:
+
+```@example 1
+upper_limits(chain) = map([(1,2), (2,4), (4,8), (8,16), (16,32), (32,65)]) do (lo, hi)
+    inbin = lo .<= vec(chain[:B_a]) .< hi
+    (; a_au="$lo–$hi", draws=count(inbin),
+       mass95_mjup=round(quantile(vec(chain[:B_mass])[inbin] ./ mjup, 0.95), sigdigits=2))
+end
+DataFrame(upper_limits(chain_astrom))
+```
+
+LIMITS_TEXT
+
+!!! note "Limits depend on the mass prior"
+    This is a 95% credible limit under a log-uniform mass prior that starts at 0.2 M<sub>jup</sub>.
+    Where the data say little, it mostly reflects the prior. For a limit that does not depend
+    on it, inject companions and count how many are recovered: see
+    [Detection Completeness Mapping](@ref completeness).
 
 
 ## Image Data
@@ -210,8 +215,8 @@ B_img = Body(
         else
             16.7 # jump to absurdly dim
         end
-        # Calculate relative magnitude
-        rel_mag_L = abs_mag_L′ - system.rel_mag + 5log10(1000/system.plx)
+        # Apparent magnitude at the system's distance, relative to the star's
+        rel_mag_L = abs_mag_L′ + 5log10(1000/system.plx) - 5 - system.star_mag_L
         # Convert to contrast -- the same units as the image. This
         # 10^(-0.4 Δmag) step is what makes `flux_L` a *linear* flux.
         flux_L = 10.0^(rel_mag_L/-2.5)
@@ -220,9 +225,11 @@ B_img = Body(
         e ~ Uniform(0,0.9)
         ω ~ Uniform(0,2pi)
         i ~ Sine()
-        Ω ~ Uniform(0,pi)
+        Ω ~ Uniform(0,2pi)
         θ ~ Uniform(0,2pi)
         epoch = 57423.6
+        flux_G  = 0.0
+        flux_Hp = 0.0
     end
 )
 
@@ -260,12 +267,12 @@ HD_img = System(
     variables=@variables begin
         # age ~ truncated(Normal(40, 15),lower=0, upper=200)
         age = 10                                           # Myr
-        M_pri ~ truncated(Normal(0.95, 0.05), lower=0.1)    # M⊙
+        M_pri ~ truncated(Normal(1.0, 0.05), lower=0.1)    # M⊙
         # Mass of the secondary.
         # Make sure to pick only a mass range that is covered by your models.
         M_sec ~ LogUniform(0.55mjup, 65mjup)               # M⊙
-        plx ~ truncated(Normal(cat.parallax, cat.parallax_error), lower=0.1)
-        rel_mag = 5.65
+        plx ~ truncated(Normal(41.7, 0.1), lower=0.1)
+        star_mag_L = 5.3                                   # the star's apparent L′ magnitude
     end
 )
 model_img = Octofitter.LogDensityModel(HD_img)
@@ -286,66 +293,58 @@ vis_layers = (
 pairplot(
     PairPlots.Series(
         (;
-            sma=log.(chain_pma[:B_a][:],),
-            mass=log.(chain_pma[:B_mass][:] ./ mjup),
+            sma=log10.(chain_astrom[:B_a][:],),
+            mass=log10.(chain_astrom[:B_mass][:] ./ mjup),
         ),
-        label="PMA",
+        label="DR4 + Hipparcos",
         color=Makie.wong_colors()[1],
     )=>vis_layers,
     PairPlots.Series(
         (;
-            sma=log.(chain_img[:B_a][:],),
-            mass=log.(chain_img[:B_mass][:] ./ mjup),
+            sma=log10.(chain_img[:B_a][:],),
+            mass=log10.(chain_img[:B_mass][:] ./ mjup),
         ),
-        label="IMG",
+        label="image",
         color=Makie.wong_colors()[2],
     )=>vis_layers,
     labels=Dict(
-        :sma=>"log Semi-major axis [au]",
-        :mass=>"log Mass [Mⱼᵤₚ]"
+        :sma=>"log₁₀ Semi-major axis [au]",
+        :mass=>"log₁₀ Mass [Mⱼᵤₚ]"
     )
 )
 ```
 
 
-## Image and PMA data
+## Image and absolute astrometry
 
-Combining the two is just a matter of listing both observations on the system. Observations are a flat list and each names its own references, so there is nothing else to wire up.
+Combining the two is just a matter of listing all the observations on the system. Observations are a flat list and each names its own references, so there is nothing else to wire up.
 
 ```@example 1
-pma_joint = HGCAObs(;
-    gaia_id = gaia_id,
-    target = A,
-    blends = (B_img,),
-    ref = Barycentre,
-    freeze_epochs = true,       # faster but approximate; set false for real use
-    catalog = catalog,          # hide
-    forecast_table = forecast,  # hide
-)
-
-HD_both = System(
+sys_both = System(
     name="limits_both",
     bodies=[A, B_img],
-    observations=[image_data, pma_joint],
+    observations=[image_data, gaia_obs, hip_obs],
     variables=@variables begin
-        age = 10
-        M_pri ~ truncated(Normal(0.95, 0.05), lower=0.1)
+        age = 10                                           # Myr
+        M_pri ~ truncated(Normal(1.0, 0.05), lower=0.1)
         M_sec ~ LogUniform(0.55mjup, 65mjup)
-        rel_mag = 5.65
+        star_mag_L = 5.3
 
-        plx ~ truncated(Normal(cat.parallax, cat.parallax_error), lower=0.1)
-        ra  = $(cat.ra)
-        dec = $(cat.dec)
-        pmra  ~ Uniform(cat.pmra_dr3 - 100, cat.pmra_dr3 + 100)
-        pmdec ~ Uniform(cat.pmdec_dr3 - 100, cat.pmdec_dr3 + 100)
-        rv = $(isnan(cat.radial_velocity) ? 0.0 : cat.radial_velocity * 1e3)
-        ref_epoch = $(Octofitter.meta_gaia_DR3.ref_epoch_mjd)
+        plx ~ Uniform(35, 50)
+        Δra_mas  ~ Normal(0, 1000)
+        Δdec_mas ~ Normal(0, 1000)
+        ra  = $ra0 + Δra_mas / (3.6e6 * cosd($dec0))
+        dec = $dec0 + Δdec_mas / 3.6e6
+        pmra  ~ Uniform(-44, 156)
+        pmdec ~ Uniform(94, 294)
+        rv = $(1e3 * hiptyc.rv_used)
+        ref_epoch = 57936.375
     end
 )
-model_both = Octofitter.LogDensityModel(HD_both)
+model_both = Octofitter.LogDensityModel(sys_both)
 
 init_both = initialize!(model_both)
-chain_both, pt = octofit_pigeons(model_both, n_chains=5, n_chains_variational=5, n_rounds=10)
+chain_both, pt = octofit_pigeons(model_both, n_chains=32, n_chains_variational=0, variational=nothing, explorer=SliceSampler(), n_rounds=11)
 nothing # hide
 ```
 
@@ -358,31 +357,31 @@ vis_layers = (
 pairplot(
     PairPlots.Series(
         (;
-            sma=log.(chain_pma[:B_a][:],),
-            mass=log.(chain_pma[:B_mass][:] ./ mjup),
+            sma=log10.(chain_astrom[:B_a][:],),
+            mass=log10.(chain_astrom[:B_mass][:] ./ mjup),
         ),
-        label="PMA",
+        label="DR4 + Hipparcos",
         color=Makie.wong_colors()[1],
     )=>vis_layers,
     PairPlots.Series(
         (;
-            sma=log.(chain_img[:B_a][:],),
-            mass=log.(chain_img[:B_mass][:] ./ mjup),
+            sma=log10.(chain_img[:B_a][:],),
+            mass=log10.(chain_img[:B_mass][:] ./ mjup),
         ),
-        label="IMG",
+        label="image",
         color=Makie.wong_colors()[2],
     )=>vis_layers,
         PairPlots.Series(
         (;
-            sma=log.(chain_both[:B_a][:],),
-            mass=log.(chain_both[:B_mass][:] ./ mjup),
+            sma=log10.(chain_both[:B_a][:],),
+            mass=log10.(chain_both[:B_mass][:] ./ mjup),
         ),
-        label="IMG + PMA",
+        label="both",
         color=Makie.wong_colors()[3],
     )=>vis_layers,
     labels=Dict(
-        :sma=>"log Semi-major axis [au]",
-        :mass=>"log Mass [Mⱼᵤₚ]"
+        :sma=>"log₁₀ Semi-major axis [au]",
+        :mass=>"log₁₀ Mass [Mⱼᵤₚ]"
     )
 )
 ```

@@ -58,7 +58,7 @@ the A pair's photocentre against its own centre of mass, which removes that
 pair's motion about the system barycentre from the prediction — and for a
 wide pair that motion is the signal. Both sources take the whole-system
 `ref=Barycentre`, because both are predicted from the one shared frame; see
-the [G23H tutorial](@ref fit-g23h).
+the [Gaia DR4 tutorial](@ref dr4-two-sources).
 """
 const Barycentre = BarycentreSpec{()}()
 

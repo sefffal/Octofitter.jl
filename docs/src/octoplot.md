@@ -563,7 +563,7 @@ system barycentre for reflex quantities like `radvel` and `pmra`.
 !!! note "Not every observation type has plot channels yet"
     `RelAstromObs`, `RadialVelocityObs`, `MarginalizedRVObs` and `GaiaDR4AstromObs`
     declare plot channels and appear in `octoplot`. `ImageObs`, `InterferometryObs`,
-    `PhotometryObs`, `G23HObs` and `HipparcosIADObs` do not yet: `octoplot` still
+    `PhotometryObs` and `HipparcosIADObs` do not yet: `octoplot` still
     draws the orbits, but those observations' data are not overlaid. This is a gap in
     the plotting layer rather than a deliberate omission.
 

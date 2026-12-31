@@ -512,11 +512,11 @@ end
 
 step("gaiastarplot: the parallax ellipse in the corner")
 
-# A DR4 model built off the GOST forecast the docs already ship, so this needs
+# A DR4 model built off the GOST forecast the tests already ship, so this needs
 # neither the network nor the DE440 ephemeris: `GaiaDR4AstromObs` takes the
 # parallax factor from the table, and the corner ellipse is closed-form.
 function dr4_model(; withframe::Bool)
-    gost = CSV.read(joinpath(@__DIR__, "..", "docs", "src",
+    gost = CSV.read(joinpath(@__DIR__, "..", "test",
             "GOST-158.30707896392835-40.42555422701387-dr3.csv"),
         Table, normalizenames=true)
     tbl = gaia_dr4_transit_template(; σ_al=0.15, forecast_table=gost)
