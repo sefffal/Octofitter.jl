@@ -91,7 +91,8 @@ function octofit_rejection(
     prior_samples = [model.sample_priors(rng) for _ in 1:draws]
 
     # Build the likelihood function
-    θ_test = model.arr2nt(first(prior_samples))
+    # An example of a resolved parameter set; any draw inside the domain will do.
+    θ_test = model.arr2nt(_draw_in_domain(Random.Xoshiro(0), model.sample_priors, model.arr2nt))
     # Priors included, deliberately: the proposal is `sample_priors`, which
     # draws only from the declared distributions. A prior-shaped term (a `~`
     # line in a `@variables` block, `UnitLengthPrior`, a stability prior) is not
@@ -107,9 +108,12 @@ function octofit_rejection(
     # types of arr2nt, ln_like, and system (these are abstract when accessed
     # through model fields in the outer closure).
     verbosity >= 1 && @info "Evaluating likelihoods..."
+    _reset_rejections!()
     log_likes = _rejection_evaluate_likelihoods(
         model.arr2nt, ln_like, model.system, prior_samples
     )
+
+    _report_rejections(; verbosity)
 
     # Find the maximum log-likelihood for numerical stability
     max_ll = maximum(log_likes)
@@ -185,7 +189,14 @@ export octofit_rejection
 function _rejection_evaluate_likelihoods(arr2nt, ln_like, system, prior_samples)
     log_likes = Vector{Float64}(undef, length(prior_samples))
     for (i, θ) in enumerate(prior_samples)
-        resolved = arr2nt(θ)
+        _count_evaluation!()
+        resolved = try
+            arr2nt(θ)
+        catch err
+            _reject_or_rethrow(:variables, err)
+            log_likes[i] = -Inf
+            continue
+        end
         ll = ln_like(system, resolved)
         log_likes[i] = isfinite(ll) ? ll : -Inf
     end
@@ -362,6 +373,7 @@ Base.@nospecializeinfer function advancedhmc(
     initial_parameters = initial_θ_t
 
     verbosity >= 1 && @info "Sampling, beginning with adaptation phase..."
+    _reset_rejections!()
     start_time = fill(time(), 1)
     mc_samples, stats = AdvancedHMC.sample(
         rng,
@@ -377,6 +389,8 @@ Base.@nospecializeinfer function advancedhmc(
     )
     stop_time = fill(time(), 1)
     
+    _report_rejections(; verbosity)
+
     verbosity >= 1 && @info "Sampling compete. Building chains."
 
     # Rebuild just the likelihood function (should already be compiled anyways).

@@ -206,7 +206,9 @@ mutable struct LogDensityModel{D,Tℓπ,T∇ℓπ,TSys,TLink,TInvLink,TArr2nt,TP
         sample_priors = make_prior_sampler(system)
 
         # Choose parameter dimensionality and initial parameter value
-        initial_θ_0 = sample_priors(Random.default_rng())
+        # One whose derived variables exist: a prior may admit draws they do not.
+        arr2nt = Octofitter.make_arr2nt(system)
+        initial_θ_0 = _draw_in_domain(Random.default_rng(), sample_priors, arr2nt)
         D = length(initial_θ_0)
         verbosity >= 2 && @info "Determined number of free variables" D
 
@@ -224,7 +226,6 @@ mutable struct LogDensityModel{D,Tℓπ,T∇ℓπ,TSys,TLink,TInvLink,TArr2nt,TP
 
         ln_prior_transformed = make_ln_prior_transformed(system)
         # ln_prior = make_ln_prior(system)
-        arr2nt = Octofitter.make_arr2nt(system) 
         ln_like_generated = make_ln_like(system, arr2nt(initial_θ_0))
 
         # Check number type
@@ -266,21 +267,8 @@ mutable struct LogDensityModel{D,Tℓπ,T∇ℓπ,TSys,TLink,TInvLink,TArr2nt,TP
         # an error, we'll see it right away instead of burried in some deep stack
         # trace from the sampler, autodiff, etc.
         #
-        # Build the orbital system *uncaught* first. `ln_like_generated` swallows
-        # construction failures and returns -Inf — which is right during sampling,
-        # where a bad proposal is just a rejected proposal, but wrong here: a
-        # malformed hierarchy is a property of the model, not of one draw, and it
-        # would otherwise reach the user as a warning from inside the sampler
-        # instead of an error at the line that defined the model. A *domain*
-        # failure is exempt: the priors are entitled to admit a draw the elements
-        # do not, and the sampler will handle it.
-        if ln_like_generated isa GeneratedLnLike
-            try
-                ln_like_generated.build(arr2nt(initial_θ_0))
-            catch err
-                _is_domain_failure(err) || rethrow()
-            end
-        end
+        # A failure that is a property of the model propagates from here; a
+        # domain failure is a property of this one draw, and scores -Inf.
         ln_like_generated(system, arr2nt(initial_θ_0))
 
         ln_prior_transformed(initial_θ_0,false)
@@ -318,7 +306,15 @@ mutable struct LogDensityModel{D,Tℓπ,T∇ℓπ,TSys,TLink,TInvLink,TArr2nt,TP
                 end
                 # Transform back from the unconstrained support to constrained support for the likelihood function
                 θ_natural = @inline Bijector_invlinkvec(θ_transformed)
-                θ_structured = @inline arr2nt(θ_natural)
+                _count_evaluation!()
+                θ_structured = try
+                    @inline arr2nt(θ_natural)
+                catch err
+                    # Out of domain, so zero density; anything else is a bug in
+                    # the model and is rethrown.
+                    _reject_or_rethrow(:variables, err)
+                    return convert(eltype(θ_transformed), -Inf)
+                end
                 lpost += @inline ln_prior_transformed(θ_natural,sampled)
                 # Don't compute likelihood if we fell outside the prior bounds
                 if !isfinite(lpost)
