@@ -52,6 +52,9 @@ if TEST_MODE in ("all", "unit")
     @testset "Interim solve and the anchored frame" begin
         include("v2/anchored-frame.jl")
     end
+    @testset "Rejected proposals and model errors" begin
+        include("v2/rejections.jl")
+    end
     @testset "Sampling-coordinate Jacobians" begin
         include("v2/sampling-jacobians.jl")
     end

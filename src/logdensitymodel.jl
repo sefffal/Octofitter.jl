@@ -165,7 +165,7 @@ function _probe_chunk_size(ℓπ, θ, D::Int, candidates, verbosity::Int)
 end
 
 """
-    LogDensityModel(system; autodiff=nothing, verbosity=2, chunk_sizes=nothing)
+    LogDensityModel(system; autodiff=nothing, verbosity=2, chunk_sizes=nothing, prior_checks=1000)
 
 Compile `system` into a log-posterior and its gradient, ready for a sampler.
 
@@ -178,7 +178,13 @@ Compile `system` into a log-posterior and its gradient, ready for a sampler.
     gradient compile, so this is worth it only for a long run on a large model,
     or to check the default on unfamiliar hardware. Ignored if `autodiff` is
     given.
-  - `verbosity` — 0 silences the timing and selection reports.
+  - `prior_checks` — how many draws from the priors to try the model at before
+    returning it, or 0 to skip. Warns about draws that fall outside the model's
+    domain (which samplers score -Inf), naming the variable responsible, and
+    about any other error a draw raises. See `Octofitter.rejection_summary` for
+    the same information about a sampling run.
+  - `verbosity` — 0 silences the timing and selection reports, and the
+    out-of-domain warning.
 """
 mutable struct LogDensityModel{D,Tℓπ,T∇ℓπ,TSys,TLink,TInvLink,TArr2nt,TPriSamp,ADType}
     # Dimensionality
@@ -200,7 +206,8 @@ mutable struct LogDensityModel{D,Tℓπ,T∇ℓπ,TSys,TLink,TInvLink,TArr2nt,TP
     const sample_priors::TPriSamp
     # A set of starting points that can be sampled from to initialize a sampler, or nothing
     starting_points::Union{Nothing,Vector} 
-    function LogDensityModel(system::System; autodiff=nothing, verbosity=2, chunk_sizes=nothing)
+    function LogDensityModel(system::System; autodiff=nothing, verbosity=2, chunk_sizes=nothing,
+                             prior_checks::Int=1000)
         verbosity >= 1 && @info "Preparing model"
 
         sample_priors = make_prior_sampler(system)
@@ -430,6 +437,9 @@ mutable struct LogDensityModel{D,Tℓπ,T∇ℓπ,TSys,TLink,TInvLink,TArr2nt,TP
         if !isconcretetype(out_type_arr2nt)
             @warn "\nThis model specification (arr2nt) is not type-stable, which will likely hurt sampling performance.\nCheck for global variables used within your model definition, and prepend these with `\$`.\nIf that doesn't work, you could trying running:\n`Cthulhu.@descend model.arr2nt(model.sample_priors(Random.Xoshiro(0)))` for more information.\nFor assistance, please file an issue on GitHub." out_type_prior out_type_like out_type_arr2nt out_type_model
         end
+
+        prior_checks > 0 && _check_prior_draws(system, sample_priors, arr2nt, ln_like_generated;
+            draws=prior_checks, verbosity)
 
         # Return fully concrete type wrapping all these functions
         new{

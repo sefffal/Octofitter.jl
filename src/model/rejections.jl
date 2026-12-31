@@ -259,6 +259,103 @@ function _report_rejections(summary=_summarize(); verbosity::Int=1)
     return summary
 end
 
+# --- checking a model before it is sampled --------------------------------------
+
+# Names of the non-finite numbers in a resolved parameter set, e.g. "b.a".
+function _nonfinite_names!(out, nt::NamedTuple, prefix="")
+    for (k, v) in pairs(nt)
+        if v isa NamedTuple
+            _nonfinite_names!(out, v, k in _NT_GROUPS && prefix == "" ? "" : "$prefix$k.")
+        elseif v isa Number ? !isfinite(v) :
+               v isa Union{Tuple,AbstractArray} && any(x -> x isa Number && !isfinite(x), v)
+            push!(out, "$prefix$k")
+        end
+    end
+    return out
+end
+
+"""
+    _check_prior_draws(system, sample_priors, arr2nt, ln_like; draws, likelihood_draws, verbosity)
+
+Evaluate the model at `draws` draws from its priors before anyone samples it,
+and warn about what would otherwise be discovered hours in or not at all:
+
+  - draws outside the model's domain, by variable, with a traceback. They will
+    be scored -Inf, which is right for a real limit and wrong for a bug;
+  - variables that are `Inf` or `NaN` in those draws (`a = x / 0` throws
+    nothing in Julia, so there may be no exception to point at);
+  - a `NaN` log-likelihood;
+  - any other exception, which would stop the sampler when it got there.
+
+Orbits are built for every draw and the likelihood, usually the expensive part,
+is evaluated for the first `likelihood_draws`. Uses its own fixed seed, so it
+neither consumes the global random stream nor changes from run to run.
+"""
+function _check_prior_draws(system, sample_priors, arr2nt, ln_like::GeneratedLnLike;
+                            draws::Int, likelihood_draws::Int=100, verbosity::Int=1)
+    rng = Random.Xoshiro(0x0c70f177e5000182)
+    log = RejectionLog()
+    nonfinite = Dict{String,Int}()
+    nrejected = nnan = nbroken = 0
+    broken = nothing
+    for k in 1:draws
+        site = :variables
+        nt = nothing
+        suspect = false
+        try
+            nt = arr2nt(sample_priors(rng))
+            site = :orbits
+            posys = ln_like.build(nt)
+            if k <= likelihood_draws
+                site = :likelihood
+                if isnan(ln_like.evaluate(system, nt, posys))
+                    nnan += 1
+                    suspect = true
+                end
+            end
+        catch err
+            err isa InterruptException && rethrow()
+            if _is_domain_failure(err) || (site === :orbits && _is_zero_parallax(err, nt))
+                nrejected += 1
+                suspect = true
+                _record_rejection!(log, site, err, catch_backtrace())
+            else
+                nbroken += 1
+                isnothing(broken) && (broken = (err, catch_backtrace()))
+            end
+        end
+        if suspect && !isnothing(nt)
+            for name in _nonfinite_names!(String[], nt)
+                nonfinite[name] = get(nonfinite, name, 0) + 1
+            end
+        end
+    end
+
+    if nbroken > 0
+        @warn "[$(system.name)] $nbroken of $draws draws from the priors raise an error that " *
+            "is not a domain limit. Sampling will stop with this error if it reaches such a " *
+            "point. First occurrence:" exception = broken
+    end
+    if verbosity >= 1 && (nrejected > 0 || nnan > 0)
+        msg = ""
+        if nrejected > 0
+            kinds = _summarize(log).kinds
+            msg *= (nrejected == draws ? "every one of $draws" : "$nrejected of $draws") *
+                " draws from the priors ($(_percent(nrejected, draws))) fell outside the model's " *
+                "domain, where the posterior is zero:\n" * _kind_lines(kinds) * "\n"
+        end
+        nnan > 0 && (msg *= "$nnan of $(min(draws, likelihood_draws)) draws from the priors " *
+            "gave a NaN log-likelihood.\n")
+        isempty(nonfinite) || (msg *= "Variables that were Inf or NaN in those draws: " *
+            join(("$n ($c)" for (n, c) in sort!(collect(nonfinite); by=last, rev=true)), ", ") * "\n")
+        msg *= "If you meant to exclude that part of the prior, all is well. If not, check " *
+            "the expressions named above: a mistake there silently removes part of the posterior."
+        nrejected > 0 && (msg *= " First occurrence of each:\n\n" * _kind_tracebacks(kinds))
+        @warn "[$(system.name)] " * msg
+    end
+    return (; draws, nrejected, nnan, nbroken, nonfinite)
+end
+
 """
     _draw_in_domain(rng, sample_priors, arr2nt; tries=1000)
 
