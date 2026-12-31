@@ -112,7 +112,11 @@ jobs:
           julia --project=. --color=yes -e '
             using Pkg
             Pkg.develop(PackageSpec(path=joinpath(pwd(), ".planetorbits-v2")))
-            Pkg.add(["Pigeons", "FiniteDiff", "Test"])
+            # Read the test-only packages from `[targets] test` rather than
+            # listing them again here, so a package added to that target cannot
+            # be missing from this job.
+            testdeps = Pkg.TOML.parsefile("Project.toml")["targets"]["test"]
+            Pkg.add(["Pigeons"; testdeps])
             Pkg.instantiate()'
       - name: Run the test suite, extension included
         env:
