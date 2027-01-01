@@ -83,6 +83,7 @@ KernelPhases
 
 ```@docs
 ObsPriorONeil2019
+ONeil2019Prior
 OrbitOrderPrior
 NonCrossingPrior
 LimitClosestApproachAUPrior
