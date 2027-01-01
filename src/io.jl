@@ -5,8 +5,10 @@
 #
 # Chains are stored as a FITS binary table so that the samples and the run's
 # metadata travel in one file. Unicode parameter names (`b_Ω`, `c_ω`) are not
-# legal FITS column names, so they are latexified on the way out and restored
-# on the way back in.
+# legal FITS column names, so the columns are titled with their LaTeX spellings
+# and the exact names are kept beside them in a table of their own. Reading a
+# name back out of its LaTeX is lossy: `gp_η₁` came back as `gp_η_1`, and no
+# plot could find it (#62).
 #
 # Two things exist here to stop a silent failure, and should not be dropped:
 #
@@ -36,11 +38,13 @@ Version of the Octofitter FITS chain layout written by [`savechain`](@ref).
     names follow v8's three-level naming for planet-owned observations.
   - **2** — v2. Adds `OCTOFMT`/`OCTOVER` cards to the primary header and a
     third HDU holding the chain's section map.
+  - **3** — v9.2. Adds an `OCTONAMES` HDU holding each column's exact name, so
+    that Unicode names survive the round trip.
 
 A v9 reader loads a v8 file (with a warning); a v8 reader loads a v9 file,
 since the extra HDU and cards are additive.
 """
-const CHAIN_FORMAT_VERSION = 2
+const CHAIN_FORMAT_VERSION = 3
 
 # --- header value marshalling -------------------------------------------------
 
@@ -90,8 +94,9 @@ const _HDR_ARRAY_MAX = 1024
 Save an `MCMCChains.Chains` to a FITS binary table, together with the run
 metadata in `chain.info` and the chain's section map.
 
-Unicode parameter names are stored as their LaTeX spellings and restored by
-[`loadchain`](@ref).
+FITS column names have to be ASCII, so Unicode parameter names are written as
+their LaTeX spellings. The exact names are stored too, and [`loadchain`](@ref)
+restores them.
 """
 function savechain(fname, chain::MCMCChains.Chains)
     tbl = Table(chain)
@@ -128,9 +133,10 @@ function savechain(fname, chain::MCMCChains.Chains)
         # from `keys(chain)` separately: the two orders have to agree, and
         # deriving both from one source is the only way to be sure they do.
         coltitles = collect(propertynames(tbl))
+        titles = _coltitles_serialize(string.(coltitles))
         write(
             fits,
-            _coltitle_serialize.(string.(coltitles)),
+            titles,
             [collect(getproperty(tbl, k)) for k in coltitles];
             hdutype=FITSIO.TableHDU,
         )
@@ -143,7 +149,7 @@ function savechain(fname, chain::MCMCChains.Chains)
         for section in keys(chain.name_map)
             section === :parameters && continue
             for nm in chain.name_map[section]
-                push!(secnames, _coltitle_serialize(string(nm)))
+                push!(secnames, titles[findfirst(==(nm), coltitles)])
                 push!(secmembers, String(section))
             end
         end
@@ -151,12 +157,51 @@ function savechain(fname, chain::MCMCChains.Chains)
             write(fits, ["name", "section"], Any[secnames, secmembers];
                 hdutype=FITSIO.TableHDU, name="OCTOSECTIONS")
         end
+
+        # After the section map, which older readers look for in HDU 3.
+        write(fits, ["title", "escaped_name"],
+            Any[titles, _name_escape.(string.(coltitles))];
+            hdutype=FITSIO.TableHDU, name="OCTONAMES")
     end
     return fname
 end
 
 _coltitle_serialize(title::AbstractString) =
     all(isascii, title) ? String(title) : String(latexify(title))
+
+# The LaTeX spelling where it makes a usable title, else the column's number.
+# Usable is: ASCII (some symbols have no LaTeX command and pass through as they
+# are); short enough for one FITS header card, which would cut it off; and not
+# already taken, since the second of two equal titles reads back the first
+# column's data.
+function _coltitles_serialize(names)
+    titles = String[]
+    for (i, nm) in enumerate(names)
+        title = _coltitle_serialize(nm)
+        usable = isascii(title) && length(title) <= 68 && !(title in titles)
+        push!(titles, usable ? title : "column_$i")
+    end
+    return titles
+end
+
+# A parameter name in reversible ASCII: `gp_η₁` ↔ `gp_\u{3b7}\u{2081}`.
+_name_escape(name::AbstractString) = join(
+    isascii(c) && c != '\\' ? c : "\\u{$(string(UInt32(c), base=16))}" for c in name)
+_name_unescape(s::AbstractString) = replace(s,
+    r"\\u\{[0-9a-f]+\}" => m -> string(Char(parse(UInt32, m[4:end-1], base=16))))
+
+# Column title → exact parameter name. Files older than format 3 have no name
+# table, and the best that can be done is to read the LaTeX back.
+function _colname_map(fits, titles)
+    for i in 3:length(fits)
+        hdu = fits[i]
+        hdu isa FITSIO.TableHDU || continue
+        issubset(("title", "escaped_name"), FITSIO.colnames(hdu)) || continue
+        return Dict{String,Symbol}(strip(t) => Symbol(_name_unescape(strip(n)))
+            for (t, n) in zip(read(hdu, "title"), read(hdu, "escaped_name")))
+    end
+    return Dict{String,Symbol}(t => Symbol(coltitle_restorer(t)) for t in titles)
+end
 
 function coltitle_restorer(title::AbstractString)
     replacements = Pair{String,Char}[]
@@ -186,6 +231,10 @@ list ([`checkchain`](@ref)) before it is returned. That is the check worth
 doing: a chain and a model that disagree about a parameter's name do not
 error, they silently produce `missing`.
 
+Files written before Octofitter v9.2 did not record parameter names exactly, and
+a name with Unicode subscripts comes back altered (`gp_η₁` as `gp_η_1`). Passing
+`model` also repairs those names, since the model knows the right ones.
+
 Files written by Octofitter v8 load, with a warning — their column names use
 v8's `<planet>_<observation>_<variable>` spelling for observations that hung
 off a companion, which no v9 model will match.
@@ -193,10 +242,10 @@ off a companion, which no v9 model will match.
 function loadchain(fname; model=nothing)
     chn = FITS(fname) do fits
         tbl = Table(fits[2])
-        coltitles_serialized = propertynames(tbl)
-        coltitles_deserialized = map(coltitle_restorer, string.(coltitles_serialized))
-        out = map(coltitles_serialized, coltitles_deserialized) do colin, colout
-            Symbol(colout) => getproperty(tbl, colin)
+        titles = propertynames(tbl)
+        colnames = _colname_map(fits, string.(titles))
+        out = map(titles) do title
+            colnames[string(title)] => getproperty(tbl, title)
         end
         input = Table(; out...)
         # Now we have the original table back with proper column names.
@@ -230,7 +279,7 @@ function loadchain(fname; model=nothing)
             "$(length(seen)) (iteration, chain) slots are missing. It may have been " *
             "written by something other than `savechain`, or truncated.")
 
-        sectionmap = _read_sectionmap(fits, cols)
+        sectionmap = _read_sectionmap(fits, cols, colnames)
         chn = MCMCChains.Chains(data, cols, sectionmap)
         if iters != collect(1:length(iters))
             chn = MCMCChains.setrange(chn, iters)
@@ -261,7 +310,7 @@ function loadchain(fname; model=nothing)
         end
         fmt = haskey(h, "OCTOFMT") ? Int(h["OCTOFMT"]) : 1
         meta[:chainformat] = fmt
-        if fmt < CHAIN_FORMAT_VERSION
+        if fmt < 2
             @warn """
             $fname was written by Octofitter v8 (no chain-format stamp).
 
@@ -278,13 +327,36 @@ function loadchain(fname; model=nothing)
         return MCMCChains.setinfo(chn, NamedTuple(meta))
     end
     if model !== nothing
+        # Later formats store the exact names, so there is nothing to repair.
+        chn.info.chainformat < 3 && (chn = _repair_names(model, chn))
         checkchain(model, chn)
     end
     return chn
 end
 
+# Rename the columns of a pre-format-3 chain whose names were damaged by the
+# LaTeX round trip, by putting each of the model's own names through the same
+# round trip and looking for the result. Does nothing to a chain that already
+# has the model's names.
+function _repair_names(model, chn::MCMCChains.Chains)
+    present = Set(names(chn))
+    wanted = _expected_columns(model)
+    renames = Dict{Symbol,Symbol}()
+    for nm in wanted
+        (nm in present || all(isascii, string(nm))) && continue
+        damaged = Symbol(coltitle_restorer(_coltitle_serialize(string(nm))))
+        damaged in present && !(damaged in wanted) && (renames[damaged] = nm)
+    end
+    return isempty(renames) ? chn : MCMCChains.replacenames(chn, renames)
+end
+
+# Every column a chain from `model` carries: free and derived variables alike.
+_expected_columns(model::LogDensityModel) = Set{Symbol}(keys(flatten_named_tuple(
+    model.arr2nt(collect(model.sample_priors(Random.default_rng()))))))
+_expected_columns(sys) = Set{Symbol}(list_parameter_names(sys))
+
 # v1 files have two HDUs; the section table is HDU 3 when present.
-function _read_sectionmap(fits, cols)
+function _read_sectionmap(fits, cols, colnames)
     sectionmap = Dict{Symbol,Vector{Symbol}}()
     length(fits) >= 3 || return sectionmap
     hdu = fits[3]
@@ -292,7 +364,7 @@ function _read_sectionmap(fits, cols)
     (hasproperty(sectbl, :name) && hasproperty(sectbl, :section)) || return sectionmap
     known = Set(cols)
     for (nm, sec) in zip(sectbl.name, sectbl.section)
-        key = Symbol(coltitle_restorer(strip(String(nm))))
+        key = get(colnames, strip(String(nm)), nothing)
         key in known || continue
         push!(get!(sectionmap, Symbol(strip(String(sec))), Symbol[]), key)
     end
