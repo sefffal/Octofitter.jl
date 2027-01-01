@@ -187,7 +187,7 @@ obs = TychoLegacyObs(row; design, transits, target=:A)
 
 # The datum
 
-Two numbers, local-plane (gnomonic) offsets [mas] (α*, δ) about the observed
+Two numbers, local-plane (gnomonic) offsets (α*, δ) [mas] about the observed
 position `(ra_obs, dec_obs)`, with the frame term removed:
 
     y = (−frame_dra, −frame_ddec)

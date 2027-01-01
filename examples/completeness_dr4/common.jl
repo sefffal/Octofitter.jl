@@ -98,8 +98,8 @@ function load_target(dir::AbstractString=@__DIR__; refresh::Bool=false,
     # The scan geometry, from GOST, in DR4's format and units. We simulate and
     # fit the same numbers, so the table quotes the *true* per-transit scatter
     # (`σ_transit_true`, calibration term included) rather than the formal
-    # error a real DR4 table would carry. See the "What a real DR4 table would
-    # quote" note in docs/src/gaia-dr4-simulation.md.
+    # error a real DR4 table would carry. See "Scan geometry and
+    # noise from a real star" in docs/src/gaia-dr4-simulation.md.
     transits = gaia_dr4_transit_template(;
         ra=dr3.ra, dec=dr3.dec, σ_al=σ.σ_transit_true, baseline=:dr4)
 

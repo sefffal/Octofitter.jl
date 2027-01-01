@@ -47,13 +47,10 @@ makedocs(
                 "Relative RV Data" => "fit-rv-rel.md",
             ],
             "Absolute Astrometry" => [
-                "Proper Motion Anomaly" => "pma.md",
-                "Hipparcos IAD" => "hipparcos.md",
-                "Joint Gaia-Hipparcos (G23H)" => "g23h.md",
-                "Gaia DR4" => "gaia-dr4-prerelease.md",
-                "Gaia DR4 Simulation" => "gaia-dr4-simulation.md",
+                "Gaia DR4 Epoch Astrometry" => "gaia-dr4.md",
+                "Hipparcos and Tycho-2" => "hipparcos.md",
+                "Simulating Gaia DR4 Data" => "gaia-dr4-simulation.md",
                 "Hubble FGS" => "fgs.md",
-                "G23H Full Example" => "g23h-example.md",
             ],
             "Images and More" => [
                 "Image Data (de-orbiting)" => "images.md",
@@ -63,9 +60,9 @@ makedocs(
                 "GRAVITY Wide Data" => "fit-grav-wide.md",
             ],
             "Joint Models" => [
-                "Astrometry, PMA, and RV" => "astrom-pma-rv.md",
+                "Astrometry, Gaia DR4, and RV" => "astrom-dr4-rv.md",
                 "RV and Relative Astrometry" => "fit-rv-astrom.md",
-                "RV and Proper Motion Anomaly" => "rv.md",
+                "RV, Gaia DR4, and Hipparcos" => "rv-dr4.md",
                 "Calculate Detection Limits" => "limits.md",
                 "Detection Completeness Mapping" => "completeness.md",
             ],

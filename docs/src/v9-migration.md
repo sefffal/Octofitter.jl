@@ -615,10 +615,10 @@ now covers RV data, not just astrometry.
   the same query [`gaia_plx`](@ref) uses and caches to
   `_gaia_dr3_final/source-<id>.csv`.
 * **`reduce_dr4_transits` replaces the median-and-bootstrap functions** that
-  earlier versions of the [DR4 tutorial](@ref dr4-prerelease-reduction) asked you
+  earlier versions of the [DR4 tutorial](@ref dr4-reduction) asked you
   to copy into your script. `GaiaDR4AstromObs` given a table from it also fits
   Gaia's field-of-view offsets and the sub-pixel sinusoid of bright stars, which
-  need [six more variables](@ref dr4-prerelease-calibration) if you write the
+  need [six more variables](@ref dr4-calibration) if you write the
   observation's `@variables` block yourself. Tables from your own reduction are
   fitted as before.
 * **`GaiaDR4AstromObs` ingests `scan_pos_angle` in degrees, not radians.** The

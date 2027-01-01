@@ -175,7 +175,7 @@ You can also provide images from multiple bands and they will be sampled indepen
 You can also do some very clever things like searching for planets that are co-planar and/or have a specific resonance between their periods. To do this, put the period of the system or base period in the system variables and derive the body variables from those values of the system. 
 
 ## Sampling
-Sampling from images is much more challenging than relative astrometry or proper motion anomaly, so the fitting process tends to take longer.
+Sampling from images is much more challenging than relative astrometry or absolute astrometry, so the fitting process tends to take longer.
 
 This is because the posterior is much "bumpier" with images.
 One way this manifests is very high tree depths. You might see a sampling report that says `max_tree_depth_frac = 0.9` or even `1.0`.

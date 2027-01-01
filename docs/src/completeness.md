@@ -260,18 +260,16 @@ field-of-view transits over 5.3 years.
 | file | role |
 |------|------|
 | `common.jl` | the target, the grid, the template model, `inject`, and the detection criterion — everything the entry points share |
-| `setup.jl` | queries DR3, GOST and the G23H noise calibration once and caches them to CSV |
+| `setup.jl` | queries DR3, GOST and a per-star noise calibration once and caches them to CSV |
 | `run_local.jl` | the whole workflow in one process; `OCTO_COMPLETENESS_QUICK=1` cuts it to a 2 × 2 smoke test |
 | `completeness_trial.jl` | one SLURM array element |
 | `assemble_results.jl` | phase 3 — apply the criterion, draw the map, re-threshold |
 | `setup_env.sh`, `submit.sh` | the cluster wiring |
 
 Neither the scan geometry nor the noise is invented. The transits come from
-GOST and the per-transit uncertainty from this source's *measured* G23H
+GOST and the per-transit uncertainty from this source's DR3 noise
 calibration, via [`gaia_dr4_transit_template`](@ref) and
-[`g23h_scan_uncertainty`](@ref); see
-[Simulating and Fitting Gaia DR4 Data](@ref data-simulation-dr4) for what each
-term means. For this star:
+[`g23h_scan_uncertainty`](@ref). For this star:
 
 | quantity | value |
 |---|---|

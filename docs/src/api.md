@@ -28,7 +28,7 @@ subsystem or a blended subset.
 A `variables=` block whose absolute frame is parameterized by an anchor
 source's catalogue solution rather than by the barycentre's — the
 parameterization several Gaia sources on one frame need. See
-[Anchoring the frame to a source](@ref g23h-anchored).
+[Anchoring the frame to the star](@ref dr4-anchored).
 
 ```@docs
 AnchoredFrame
@@ -64,6 +64,7 @@ legacy_early_epoch_obs
 hiptyc_row
 tycho_scan_design
 hipparcos_operator
+Octofitter.hipparcos_iad
 FGSEpochAstromObs
 fgs_gls_fit
 ```

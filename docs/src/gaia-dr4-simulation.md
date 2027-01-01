@@ -7,13 +7,17 @@ This tutorial demonstrates how to use Octofitter to simulate Gaia DR4 data for a
 
 ----
 
-To be as realistic as possible, we will select a particular star as the basis of our simulation. This will allow us to give reasonable estimates of
-* the measurement epochs and scan angles (retrieved from GOST)
-* the measurement noise, from that source's *measured* Gaia performance
+Why simulate, when the real data are public? To answer questions such as: could I have seen
+this planet? How well would its mass be measured? Is my result what I should expect?
+
+To be as realistic as possible, we select a particular star, and take from its **real** DR4
+table when Gaia looked at it, at which scan angles, and how precisely it measured. Then we
+replace the measured positions with simulated ones.
 
 > *"But wait, I just want to simulate a hypothetical planet, why do I have to pick a real star?"*
 
-Gaia's sensitivity is far from uniform! If you're not sure what star to use, just pick a the Gaia ID of your favourite star that has a representative magnitude and colour.
+Gaia's sensitivity is far from uniform! If you're not sure what star to use, pick one with a
+representative magnitude, colour, and position on the sky.
 
 ## Setup
 
@@ -23,127 +27,65 @@ using CairoMakie, PairPlots, Pigeons
 using Statistics
 ```
 
-## Prepare Star Info and Noise
+## Scan geometry and noise from a real star
 
-A realistic simulation needs three things: **when** Gaia looked at the star and at what
-scan angle, the **parallax factor** of each of those looks, and **how precisely** each one
-was measured. The first two come from GOST, Gaia's scan-law forecast service; the third
-comes from the G23H catalog (Thompson et al. 2026), which carries a per-source, measured
-along-scan noise calibration — the same one [`G23HObs`](@ref) uses.
+The [Gaia DR4 tutorial](@ref fit-dr4) shows how to download a star's table, and explains the
+functions that read and reduce it. Here we read the copy that ships with the documentation:
 
 ```@example 1
-gaia_id = 5064625130502952704
-dr3 = gaia_dr3_solution(; gaia_id)   # α, δ, ϖ, G … from the DR3 archive (cached)
-(; dr3.ra, dr3.dec, dr3.parallax, dr3.phot_g_mean_mag)
+include(joinpath(@__DIR__, "data", "tutorial-data.jl")) # hide
+gaia_id = 5064625130502952704   # G = 7.0
+# For your own star: ccd = read_dr4_epoch_astrometry("your-download.csv")
+ccd = tutorial_dr4(gaia_id)
+real_transits = reduce_dr4_transits(ccd)
+length(real_transits)
 ```
 
-### The noise model
-
-[`g23h_scan_uncertainty`](@ref) reads this source's calibrated along-scan uncertainties
-out of the catalog:
+The error bars in that table describe the scatter between the CCD observations of one transit.
+They do not include what those observations share. For the noise of a whole transit, look at how
+well a single star explains the data. (`five_parameter_fit` is the least-squares fit from the
+[Gaia DR4 tutorial](@ref fit-dr4).)
 
 ```@example 1
-# The docs build must not touch the 14 GB G23H catalog, so it substitutes the # hide
-# handful of columns of this source's row that the uncertainty model reads. # hide
-# Drop the `catalog=` keyword to read the real catalog (downloaded on first use). # hide
-catalog = (; # hide
-    gaia_source_id = gaia_id, # hide
-    phot_g_mean_mag_dr3 = 6.941057, # hide
-    sig_AL = 0.05813228279803717, # hide
-    sig_att_radec = 0.07765105456802447, # hide
-    sig_cal = 0.14901214069992602, # hide
-    astrometric_n_good_obs_al_dr3 = 882, # hide
-    astrometric_matched_transits_dr3 = 100, # hide
-) # hide
-σ = g23h_scan_uncertainty(;
-    gaia_id,
-    catalog, # hide
+single_star = five_parameter_fit(real_transits)
+σ_transit = std(single_star.residuals)
+(; median_quoted_error_mas = median(real_transits.centroid_pos_error_al), σ_transit)
+```
+
+!!! warning "Pick a star without a companion"
+    This works because nothing is seen to move this star: its residuals are hardly larger than
+    its error bars. In a star with a companion the residuals are mostly signal. Then add a
+    typical excess of similar stars to the quoted errors instead.
+
+Now build the table for the simulation. The simulated positions will be filled in below:
+
+```@example 1
+transits = Table(;
+    epoch = real_transits.epoch,
+    scan_pos_angle = real_transits.scan_pos_angle,          # degrees, as in the archive
+    parallax_factor_al = real_transits.parallax_factor_al,
+    centroid_pos_al = zeros(length(real_transits)),
+    centroid_pos_error_al = fill(σ_transit, length(real_transits)),
 )
+nothing # hide
 ```
 
-Gaia measures a source about nine times per field-of-view transit — the sky-mapper sample,
-then AF1 through AF9 — and it is the **transit**, not the individual CCD observation, that
-DR4 publishes an abscissa for. The three calibrated terms split along exactly that line:
+There is one row per transit. Don't simulate the individual CCD observations of a transit as if
+they were independent measurements: they share the attitude error, and you would overstate how
+much Gaia knows by up to a factor of three.
 
-* `σ_AL` and `σ_att` are per-CCD-observation and independent, so they *do* average down
-  within a transit. Their quadrature sum `σ_formal` = 0.097 mas is the per-CCD formal
-  error, and `σ_transit_formal` = `σ_formal/√n_ccd` = 0.0327 mas is the formal error of one
-  transit-level abscissa (`n_ccd` = 8.82 for this source, from its own DR3 counts).
-* `σ_calib` = 0.149 mas is a calibration error shared by all the CCD observations of a
-  transit, so it does **not** average down — and it is not included in Gaia's formal
-  uncertainties. For most sources it dominates the *actual* per-transit scatter,
-  `σ_transit_true` = 0.153 mas.
+!!! note "A position without a DR4 star"
+    To simulate a position on the sky where you have no table, or a planned observation,
+    [`gaia_dr4_transit_template`](@ref) builds the same table from GOST, Gaia's scan-law
+    forecast service. You supply the noise:
 
-!!! note "Why not just pick a number"
-    These are calibrated per source against real Gaia performance and vary by a factor of a
-    few from star to star. As a check on the scale: `σ_formal` reproduces the median
-    *published per-CCD* `centroid_pos_error_al` of the three
-    [Gaia DR4 pre-release](@ref dr4-prerelease-others) sources to 4–13%.
-    `σ_transit_formal` is what those errors average down to in a transit. The error bars
-    [`reduce_dr4_transits`](@ref) gives the real transits are 20–30% larger, because it
-    allows for the heavy tails of real centroids.
+    ```julia
+    transits = gaia_dr4_transit_template(; ra=42.0373, dec=-31.4235, σ_al=0.05, baseline=:dr4)
+    ```
 
-    If your target has no G23H calibration — the catalog does not cover everything — pass
-    the three σ yourself and say where they came from.
-
-### The scan geometry, and the table
-
-[`gaia_dr4_transit_template`](@ref) queries GOST for the transits Gaia is forecast to make
-of this position over the DR4 baseline and returns them in the format
-[`GaiaDR4AstromObs`](@ref) reads:
-
-```@example 1
-transits = gaia_dr4_transit_template(;
-    ra = dr3.ra,
-    dec = dr3.dec,
-    # We *simulate* the true scatter; see the note below on what a real DR4
-    # table would instead quote.
-    σ_al = σ.σ_transit_true,
-    baseline = :dr4,
-)
-```
-
-One row per transit, with `epoch` in MJD, `scan_pos_angle` ψ in **degrees** (the unit the
-Gaia archive publishes it in, and the unit `GaiaDR4AstromObs` ingests), GOST's own
-`parallax_factor_al`, and `centroid_pos_al` left at zero — Octofitter's data simulation
-fills those in below. You can of course put your own measurements there instead.
-
-A forecast is optimistic about *how many* transits you get: it lists every scheduled one,
-while real DR4 loses some to dead time and more to AGIS's outlier rejection, which is
-harshest for bright stars. Gaia-4 goes 122 forecast → 109 in the pre-release → 93 used by
-AGIS. If that matters for your question, drop rows.
-
-!!! note "Transit level, not CCD level"
-    An earlier version of this tutorial expanded each visibility window into ~9 synthetic
-    CCD observations and shrank the error bars to match. Don't do that: the CCD
-    observations within one transit are taken seconds apart and share their attitude and
-    calibration errors, so treating them as independent measurements overstates the
-    astrometric information by up to √9. DR4 publishes one abscissa per transit, so
-    simulating at transit level is both simpler and closer to the data you will actually
-    fit. The [pre-release tutorial](@ref dr4-prerelease-reduction) shows the matching
-    reduction for real CCD-level tables.
-
-!!! note "The parallax factors are GOST's, not the Earth's"
-    How good is a forecast? For Gaia-4, whose real DR4 transits we have, GOST's forecast
-    covers the same MJD 56890–58843 span, matches 108 of the 109 real transits, and
-    reproduces their published `scan_pos_angle` to 0.004° rms and their published
-    `parallax_factor_al` to 5 × 10⁻⁵ rms.
-
-    That last number is why `gaia_dr4_transit_template` carries GOST's own parallax factors
-    through instead of recomputing them from an Earth ephemeris, as an earlier version of
-    this tutorial did: Gaia observes from L2, about 0.01 AU from the geocentre, so an
-    Earth-centred factor is off by 0.005 rms — a hundred times worse, and 0.07 mas at
-    ϖ = 13 mas, about twice the per-transit precision.
-
-!!! note "What a real DR4 table would quote"
-    We put the *true* per-transit scatter in `centroid_pos_error_al`, so the data are
-    scattered by exactly the uncertainty the likelihood is told about — the simplest
-    self-consistent simulation. A real DR4 table instead quotes the formal error
-    (`σ_transit_formal`), leaving the calibration term for the observation's
-    `astrometric_jitter` to absorb. To simulate *that*, generate the data as below with
-    `σ_al = σ.σ_transit_true`, then rebuild the observation from the simulated table with
-    `centroid_pos_error_al` overwritten by `σ.σ_transit_formal`, and keep
-    `astrometric_jitter` free — it should come back at ≈ `σ.σ_calib`.
+    A forecast lists every scheduled transit. Real data lose some to dead time and more to
+    outlier rejection, so it is optimistic: for this star GOST
+    forecasts 191 transits, and Gaia's solution used 148.
 
 ```@example 1
 # The Gaia DR4 reference epoch, J2017.5.
@@ -166,11 +108,9 @@ gaiaIADobs = GaiaDR4AstromObs(transits;
 nothing # hide
 ```
 
-!!! note "What the observation carries"
-    `GaiaDR4AstromObs` takes data, references and variables and nothing else — no
-    `gaia_id=`, and no archive query. It declares `target=Photocentre` (the system's
-    flux-weighted point, the default) measured against `ref=Barycentre`, and reads its
-    parallax from the system's own `plx`.
+This table has no `fov` or `subpixel_…` columns, so the
+[calibration terms](@ref dr4-calibration) of a fit to real data are off. The simulated data do
+not contain those errors.
 
 ## Define the Model
 
@@ -348,7 +288,7 @@ with each transit's along-scan residual re-projected along its own scan angle, w
 where the one-dimensional nature of a Gaia measurement becomes visible:
 
 ```@example 1
-Octofitter.gaiastarplot(sim_model, chain, 1; ra=dr3.ra, dec=dr3.dec)
+Octofitter.gaiastarplot(sim_model, chain, 1; ra=ccd.ra0[1], dec=ccd.dec0[1])
 ```
 
 The faint ellipse in the corner is the **annual parallax ellipse** for this direction,
@@ -406,8 +346,8 @@ octocorner(sim_model, chain, small=true)
 ## [Fitting multiple bound sources](@id dr4-multi-source)
 
 Everything above treats the system as **one** Gaia source. Gaia does not catalogue
-systems, it catalogues *sources*: a resolved binary is two `source_id`s, two DR3
-solutions, and — in DR4 — two entirely separate tables of epoch astrometry, each with
+systems, it catalogues *sources*: a resolved binary is two `source_id`s, two catalogue
+entries, and two entirely separate tables of epoch astrometry, each with
 its own scan geometry and its own noise. The physics behind them is one system.
 
 This section builds one model that holds both stars of a wide binary, gives each its
@@ -442,75 +382,43 @@ Put both stars in one model and three things change:
 ### The pair
 
 [GJ 15](https://simbad.cds.unistra.fr/simbad/sim-id?Ident=GJ+15+A) (Groombridge 34) is a
-pair of M dwarfs 3.56 pc away, about 34″ apart on the sky. Both components are in Gaia
-DR3 with full five-parameter solutions and radial velocities, two and a half magnitudes
-apart in `G` — so each gets its own G23H noise calibration, and they are not the same
-number.
+pair of M dwarfs 3.56 pc away, about 34″ apart on the sky. Both components are in Gaia DR4,
+two and a half magnitudes apart in `G`. As before, we take the scan geometry and the noise of
+each from its real table. This pair does show curvature, so we fit an acceleration along with
+the five single-star parameters, and take the scatter that is left:
 
 ```@example 2
 using Octofitter, Distributions
 using CairoMakie, PairPlots
 using Statistics, Random
+include(joinpath(@__DIR__, "data", "tutorial-data.jl")) # hide
 
-gaia_id_A = 385334230892516480   # GJ 15 A
-gaia_id_B = 385334196532776576   # GJ 15 B
+function template(gaia_id)
+    real_transits = reduce_dr4_transits(tutorial_dr4(gaia_id))
+    star = five_parameter_fit(real_transits; acceleration=true)
+    σ_transit = std(star.residuals)
+    n = length(real_transits)
+    transits = Table(; real_transits.epoch, real_transits.scan_pos_angle,
+        real_transits.parallax_factor_al,
+        centroid_pos_al = zeros(n), centroid_pos_error_al = fill(σ_transit, n))
+    # The star's position at J2017.5 in degrees, from its offset to the tangent point
+    dec0 = first(real_transits.dec0)
+    ra  = first(real_transits.ra0) + star.ra_offset / (3.6e6 * cosd(dec0))
+    dec = dec0 + star.dec_offset / 3.6e6
+    return (; transits, σ_transit, ra, dec, star.pmra, star.pmdec, star.plx)
+end
 
-dr3_A = gaia_dr3_solution(; gaia_id=gaia_id_A)
-dr3_B = gaia_dr3_solution(; gaia_id=gaia_id_B)
+star_A = template(385334230892516480)   # GJ 15 A
+star_B = template(385334196532776576)   # GJ 15 B
+transits_A, transits_B = star_A.transits, star_B.transits
 
-(; G_A = dr3_A.phot_g_mean_mag, G_B = dr3_B.phot_g_mean_mag,
-   plx_A = dr3_A.parallax, plx_B = dr3_B.parallax)
+(; n_A = length(transits_A), n_B = length(transits_B),
+   star_A.σ_transit, σ_transit_B = star_B.σ_transit,
+   plx_A = star_A.plx, plx_B = star_B.plx)
 ```
 
-### Noise, per source
-
-[`g23h_scan_uncertainty`](@ref) is called once per `source_id`. The fainter star has the
-larger calibration term, and a per-transit scatter about 40% worse — the kind of
-difference that a single hand-picked σ would paper over.
-
-```@example 2
-# As above, the docs build must not open the 14 GB G23H catalog, so it # hide
-# substitutes each source's own row. Drop `catalog=` to read the real thing. # hide
-catalog_A = (; # hide
-    gaia_source_id = gaia_id_A, # hide
-    phot_g_mean_mag_dr3 = 7.218567, # hide
-    sig_AL = 0.07187400179146576, # hide
-    sig_att_radec = 0.07929606239862443, # hide
-    sig_cal = 0.14753503330357615, # hide
-    astrometric_n_good_obs_al_dr3 = 513, # hide
-    astrometric_matched_transits_dr3 = 59, # hide
-) # hide
-catalog_B = (; # hide
-    gaia_source_id = gaia_id_B, # hide
-    phot_g_mean_mag_dr3 = 9.686646, # hide
-    sig_AL = 0.05131486951008116, # hide
-    sig_att_radec = 0.07928952757954605, # hide
-    sig_cal = 0.20633005978862995, # hide
-    astrometric_n_good_obs_al_dr3 = 496, # hide
-    astrometric_matched_transits_dr3 = 57, # hide
-) # hide
-σ_A = g23h_scan_uncertainty(; gaia_id=gaia_id_A, catalog=catalog_A #= hide =#)
-σ_B = g23h_scan_uncertainty(; gaia_id=gaia_id_B, catalog=catalog_B #= hide =#)
-
-(; σ_transit_true_A = σ_A.σ_transit_true, σ_transit_true_B = σ_B.σ_transit_true)
-```
-
-### Scan geometry, per source
-
-Two GOST queries, one per position. At 34″ the two stars share the scan law almost
-exactly — same epochs to within a fraction of a second, same scan angles — but they are
-*not* guaranteed to get the same transits, and asking per source is both more honest and
-no more work.
-
-```@example 2
-transits_A = gaia_dr4_transit_template(;
-    ra = dr3_A.ra, dec = dr3_A.dec, σ_al = σ_A.σ_transit_true, baseline = :dr4)
-transits_B = gaia_dr4_transit_template(;
-    ra = dr3_B.ra, dec = dr3_B.dec, σ_al = σ_B.σ_transit_true, baseline = :dr4)
-
-(; n_A = length(transits_A.epoch), n_B = length(transits_B.epoch),
-   baseline_yr = (maximum(transits_A.epoch) - minimum(transits_A.epoch))/365.25)
-```
+At 34″ the two stars share the scan law almost exactly, but they do *not* get the same
+transits.
 
 ### The relative orbit, as a state vector
 
@@ -522,24 +430,22 @@ measures, so parametrize with them: Octofitter accepts a
 [Cartesian state](https://sefffal.github.io/PlanetOrbits.jl/dev/parametrizations/#Cartesian-initial-conditions)
 (`x`, `y`, `z`, `vx`, `vy`, `vz` at an `epoch`) in place of the six elements.
 
-The DR3 catalogue already gives four of those six directly — the sky separation and the
+The data already give four of those six directly — the sky separation and the
 difference of the two proper motions — and the radial velocities give a fifth. Only the
 line-of-sight separation `z` is unmeasured.
 
 ```@example 2
 ref_epoch_mjd = 57936.375        # J2017.5, the DR4 reference epoch
-dr3_epoch_mjd = 57388.5          # J2016.0, the DR3 reference epoch
-Δt_yr = (ref_epoch_mjd - dr3_epoch_mjd) / 365.25
 
-plx0   = (dr3_A.parallax + dr3_B.parallax) / 2
-Δpmra  = dr3_B.pmra  - dr3_A.pmra
-Δpmdec = dr3_B.pmdec - dr3_A.pmdec
-sep_ra_mas  = (dr3_B.ra - dr3_A.ra) * cosd(dr3_A.dec) * 3.6e6 + Δpmra  * Δt_yr
-sep_dec_mas = (dr3_B.dec - dr3_A.dec) * 3.6e6                 + Δpmdec * Δt_yr
+plx0   = (star_A.plx + star_B.plx) / 2
+Δpmra  = star_B.pmra  - star_A.pmra
+Δpmdec = star_B.pmdec - star_A.pmdec
+sep_ra_mas  = (star_B.ra - star_A.ra) * cosd(star_A.dec) * 3.6e6
+sep_dec_mas = (star_B.dec - star_A.dec) * 3.6e6
 
 x_cat,  y_cat  = sep_ra_mas / plx0, sep_dec_mas / plx0   # AU
 vx_cat, vy_cat = Δpmra / plx0, Δpmdec / plx0             # AU / julian year
-vz_cat = (dr3_B.radial_velocity - dr3_A.radial_velocity) / 4.740470446
+vz_cat = (10.735 - 11.222) / 4.740470446                 # Gaia DR4 radial velocities, B − A
 
 (; separation_arcsec = hypot(sep_ra_mas, sep_dec_mas)/1000,
    x_cat, y_cat, vx_cat, vy_cat, vz_cat)
@@ -566,11 +472,17 @@ B = Body(
     about=A,
     variables=@variables begin
         mass ~ Uniform(0.02, 0.6)         # M⊙
-        x  ~ Normal(x_cat,  1.0)          # AU, east
-        y  ~ Normal(y_cat,  1.0)          # AU, north
+        # The position of B relative to A on the sky, and its rate of change…
+        sep_ra  ~ Normal(sep_ra_mas,  300)   # mas
+        sep_dec ~ Normal(sep_dec_mas, 300)
+        Δpm_ra  ~ Normal(Δpmra,  5)          # mas/yr
+        Δpm_dec ~ Normal(Δpmdec, 5)
+        # …give the state vector, in AU and AU / julian year
+        x  = sep_ra  / system.plx         # east
+        y  = sep_dec / system.plx         # north
+        vx = Δpm_ra  / system.plx
+        vy = Δpm_dec / system.plx
         z  ~ Uniform(-250, 250)           # AU, away from us — nothing measures this
-        vx ~ Normal(vx_cat, 0.02)         # AU / julian year
-        vy ~ Normal(vy_cat, 0.02)
         vz ~ Normal(vz_cat, 0.02)
         epoch = $ref_epoch_mjd
     end
@@ -578,11 +490,16 @@ B = Body(
 nothing # hide
 ```
 
-The priors on `x`, `y`, `vx`, `vy` are centred on the DR3 values and are *far* wider than
-DR3's own errors: they say "the two stars are where the catalogue says, to within an AU",
-not "the catalogue answer is the answer". The DR4 abscissae localize them about a hundred
-times better than that. `z` and the two masses are the quantities nothing outside this fit
-constrains.
+The priors on the separation and its rate are centred on those values and are *far* wider than
+their errors: they say "the two stars are where Gaia says, to within 0.3 arcseconds",
+not "the single-star answer is the answer". `z` and the two masses are the quantities nothing
+outside this fit constrains.
+
+!!! tip "Sample what the data measure"
+    Gaia measures the separation in mas, not in AU. Sampling `x` directly would tie it to the
+    parallax: a small change in `plx` needs a matching change in `x`, and the sampler has to
+    creep along that line. With the separation in mas as the sampled variable, and `x` derived from it,
+    this fit took 18 times fewer steps.
 
 ### Two observations, one frame
 
@@ -617,8 +534,8 @@ sys = System(
         plx ~ Uniform(200, 350)                # mas — one parallax for both sources
         ra_offset_A_mas  ~ Normal(0, 500)      # star A's own position…
         dec_offset_A_mas ~ Normal(0, 500)
-        pmra_A  ~ Normal(dr3_A.pmra, 50)       # …and star A's own proper motion
-        pmdec_A ~ Normal(dr3_A.pmdec, 50)
+        pmra_A  ~ Normal(star_A.pmra, 50)       # …and star A's own proper motion
+        pmdec_A ~ Normal(star_A.pmdec, 50)
         # …from which the barycentre's follows. A *deferred* line — it names a body —
         # so it may build and solve `system_interim` to ask where A sits relative to
         # the barycentre in this draw.
@@ -642,16 +559,17 @@ model = Octofitter.LogDensityModel(sys)
 
     Anchoring on star A removes the ridge outright: A's modelled position becomes
     `ra_offset_A_mas` whatever the mass ratio does, and the mass ratio is left to be
-    determined by the curvature, which is what actually measures it. On this model that is
-    the difference between a chain pinned at the tree-depth limit on 92% of its iterations,
-    with effective sample sizes in the teens, and one that never reaches the limit at all
-    and mixes an order of magnitude better.
+    determined by the curvature, which is what actually measures it.
 
-    This is the same reconditioning [`AnchoredFrame`](@ref) performs for
-    [`G23HObs`](@ref) — see [Anchoring the frame to a source](@ref g23h-anchored), which
-    explains `system_interim`, [`anchor_offsets`](@ref) and the Jacobian in full. Here it
-    is written out by hand because `GaiaDR4AstromObs` keeps its reference-point motion in
-    the observation rather than in the system's frame block.
+    This is the same reconditioning that [`AnchoredFrame`](@ref) performs for models with an
+    absolute frame. [Anchoring the frame to the star](@ref dr4-anchored) explains
+    `system_interim` and [`anchor_offsets`](@ref).
+
+!!! note "Fitting the real pair"
+    This simulation keeps the simple frame, in which both stars share one tangent plane. For
+    the real tables use the absolute frame instead: each source has its own tangent point, and
+    a separation of 34″ must be projected exactly. See
+    [Two sources, one frame](@ref dr4-two-sources).
 
 ### Simulate both sources
 
@@ -666,8 +584,8 @@ shared_frame = (;
     astrometric_jitter = 0.0,
     ra_offset_mas  = f_B_true * sep_ra_mas,
     dec_offset_mas = f_B_true * sep_dec_mas,
-    pmra  = dr3_A.pmra  + f_B_true * Δpmra,
-    pmdec = dr3_A.pmdec + f_B_true * Δpmdec,
+    pmra  = star_A.pmra  + f_B_true * Δpmra,
+    pmdec = star_A.pmdec + f_B_true * Δpmdec,
     ref_epoch = ref_epoch_mjd,
 )
 
@@ -675,8 +593,8 @@ params_to_simulate = (
     plx = plx0,
     ra_offset_A_mas = 0.0,
     dec_offset_A_mas = 0.0,
-    pmra_A = dr3_A.pmra,
-    pmdec_A = dr3_A.pmdec,
+    pmra_A = star_A.pmra,
+    pmdec_A = star_A.pmdec,
     bodies = (
         A = (; mass = mass_A_true),
         B = (; mass = mass_B_true, x = x_cat, y = y_cat, z = z_true,
@@ -700,11 +618,11 @@ sim_model = Octofitter.LogDensityModel(sim_system)
     derived entries for you.
 
 The injected truth is a real orbit: masses from the two stars' spectral types, the state
-vector from the DR3 catalogue, and a line-of-sight separation of 60 AU — which no
+vector from the stars' real motion, and a line-of-sight separation of 60 AU — which no
 measurement constrains, so it is a free choice. Together they give `a ≈ 105 AU` and
 `P ≈ 1500 yr`. The signal we are asking DR4 for is the *curvature* that this orbit imprints
 over 5.4 years: about 0.3 mas for star A and 0.7 mas for star B, against per-transit
-scatters of 0.15 and 0.21 mas.
+scatters of 0.05 and 0.06 mas.
 
 ### Fit
 
@@ -717,9 +635,9 @@ init_chain = initialize!(Random.Xoshiro(1), sim_model, (;
     plx = plx0,
     ra_offset_A_mas = 0.0,
     dec_offset_A_mas = 0.0,
-    pmra_A = dr3_A.pmra,
-    pmdec_A = dr3_A.pmdec,
-    bodies = (B = (; x = x_cat, y = y_cat, vx = vx_cat, vy = vy_cat),),
+    pmra_A = star_A.pmra,
+    pmdec_A = star_A.pmdec,
+    bodies = (B = (; sep_ra = sep_ra_mas, sep_dec = sep_dec_mas, Δpm_ra = Δpmra, Δpm_dec = Δpmdec),),
 ))
 chain = octofit(Random.Xoshiro(1), sim_model; adaptation=1000, iterations=1000)
 ```
@@ -755,7 +673,7 @@ pct(v) = (; median = median(v), lo = quantile(v, 0.16), hi = quantile(v, 0.84))
 
 The mass fraction is a **measurement**. The prior on it — implied by the two independent
 mass priors, which say nothing about the ratio — is a broad hump covering 0.19–0.63 at
-68%; the posterior is about four times narrower and sits on the truth. That came from
+68%; the posterior is about ten times narrower, and within 2σ of the truth. That came from
 nothing but the ratio of the two stars' curvatures.
 
 The total mass is not. What the accelerations actually constrain is `M / r³`, and `r`
@@ -817,7 +735,5 @@ octocorner(sim_model, chain, small=true)
   those bodies a `flux_G`. The [`GaiaDR4AstromObs`](@ref) docstring works through the 2+2
   quadruple case.
 
-* **Hipparcos and DR3 as well as DR4.** [`G23HObs`](@ref) attaches per source in exactly
-  the same way and can share the same system and the same bodies; see
-  [Joint Gaia-Hipparcos (G23H)](@ref fit-g23h). Pass `frame_shift=false` to every
-  `G23HObs` when more than one is present.
+* **An early position.** With an absolute frame, a [Hipparcos or Tycho-2 position](@ref hiptyc)
+  of either star joins the same system, with `target` naming that star.
