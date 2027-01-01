@@ -262,18 +262,20 @@ The velocities say nothing about the inclination, so with velocities alone its p
 prior. We can draw from that prior to see what the FGS data changed:
 
 ```@example 1
-i_rv = rand(Sine(), length(chain["b_i"]))
-i_joint = vec(chain["b_i"])
 msini = vec(chain["b_msini"]) ./ mjup
+i_joint = vec(chain["b_i"])
+mass_joint = msini ./ sin.(i_joint)
+i_rv = rand(Sine(), 100_000)
+mass_rv = rand(msini, 100_000) ./ sin.(i_rv)
 # distance from an edge-on orbit does not depend on the direction of motion
 faceon(i) = min(rad2deg(i), 180 - rad2deg(i))
 
 fig = Figure(size=(760, 380))
 ax1 = Axis(fig[1, 1]; xlabel="angle from face-on [°]", ylabel="fraction", limits=(0, 90, 0, nothing))
 ax2 = Axis(fig[1, 2]; xlabel="companion mass [Mjup]", xscale=log10, xticks=[10, 20, 50, 100, 200])
-for (i, label) in ((i_rv, "velocities only"), (i_joint, "velocities + FGS"))
+for (i, m, label) in ((i_rv, mass_rv, "velocities only"), (i_joint, mass_joint, "velocities + FGS"))
     stephist!(ax1, faceon.(i); bins=0:3:90, normalization=:probability, label)
-    stephist!(ax2, msini ./ sin.(i); bins=10 .^ (0.9:0.05:2.4), normalization=:probability, label)
+    stephist!(ax2, m; bins=10 .^ (0.9:0.05:2.4), normalization=:probability, label)
 end
 vlines!(ax1, 4.0; color=:black, linestyle=:dash, label="Bean et al. 2007")
 vlines!(ax2, 142; color=:black, linestyle=:dash)
@@ -282,13 +284,12 @@ fig
 ```
 
 ```@example 1
-mass = vec(chain["b_mass"]) ./ mjup
 Mtot = vec(chain["A_mass"]) .+ vec(chain["b_mass"])
 sma = cbrt.(Mtot .* (vec(chain["b_P"]) ./ 365.25) .^ 2)                          # AU
 a_star = sma .* vec(chain["b_mass"]) ./ Mtot .* vec(chain["plx"])                # mas
 # 16, 50, 84 and 95 %
-pct(x) = round.(quantile(x, (0.16, 0.5, 0.84, 0.95)), sigdigits=3)
-(; mass_Mjup = pct(mass), mass_velocities_only = pct(msini ./ sin.(i_rv)), star_orbit_mas = pct(a_star), P_days = pct(vec(chain["b_P"])),
+pct(x) = round.(quantile(x, (0.16, 0.5, 0.84, 0.95)), sigdigits=4)
+(; mass_Mjup = pct(mass_joint), mass_velocities_only = pct(mass_rv), star_orbit_mas = pct(a_star), P_days = pct(vec(chain["b_P"])),
    e = pct(vec(chain["b_e"])))
 ```
 
