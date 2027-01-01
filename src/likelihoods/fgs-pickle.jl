@@ -19,6 +19,12 @@ using LinearAlgebra
 const FGS_PICKLE_FORMAT = "PICKLEFGS-EPOCHASTROM"
 const FGS_PICKLE_FVERS = 4  # the format version this reader implements
 
+# Prior of a nuisance block with `n` entries. A block of one is a plain `Normal`: the model
+# compiler stores a variable of length one as a number, which a `Product` prior cannot score.
+# The likelihood reads both the same way, because `x[1]` of a number is the number.
+_fgs_nuisance_prior(σ, n) = n == 1 ? Normal(0.0, σ) : Product(fill(Normal(0.0, σ), n))
+_fgs_nuisance_hint(σ, n) = n == 1 ? "Normal(0, $σ)" : "Product(fill(Normal(0, $σ), $n))"
+
 """
     FGSEpochAstromObs(filename; host, companions=(), ref=Barycentre,
                       name="FGS", marginalize=true, variables=nothing)
@@ -101,7 +107,8 @@ given — pass your own to override, keeping the same names):
   FineLock wrong-lock crossing offset [mas, ideal frame] per LOCKSTATE
   row, shared by the epochs with `LOCK_CLU == CLUSTER` and applied through
   the per-epoch ideal→sky map on the displaced axis only. Prior
-  `Product(fill(Normal(0, LOCKPRI), n_lock))` with the file's broad
+  `Product(fill(Normal(0, LOCKPRI), n_lock))` (a plain `Normal` for one
+  row) with the file's broad
   conditioning prior — the physical slab prior arbitrated the discrete
   lock *states* in the producing pipeline (`picklefgs.lockstate`); the
   exported hard assignment had p ≈ 1 everywhere. These MUST stay free
@@ -377,10 +384,10 @@ function FGSEpochAstromObs(
                 priors_dict[:offsets_u] = Product(fill(Normal(0.0, 1.0), k))
             end
             if n_lock > 0
-                priors_dict[:locks] = Product(fill(Normal(0.0, lock_prior_mas), n_lock))
+                priors_dict[:locks] = _fgs_nuisance_prior(lock_prior_mas, n_lock)
             end
             if n_drift > 0
-                priors_dict[:drift] = Product(fill(Normal(0.0, drift_prior_mas_yr), n_drift))
+                priors_dict[:drift] = _fgs_nuisance_prior(drift_prior_mas_yr, n_drift)
             end
             priors = Priors(priors_dict)
             derived = Derived(OrderedDict{Symbol,Any}(), (), ())
@@ -396,11 +403,11 @@ function FGSEpochAstromObs(
             end
             if n_lock > 0 &&
                !(haskey(priors.priors, :locks) || haskey(derived.variables, :locks))
-                error("this product carries a lock-state block: the observation variables must define `locks` (e.g. `locks ~ Product(fill(Normal(0, $lock_prior_mas), $n_lock))`; see the FGSEpochAstromObs docstring)")
+                error("this product carries a lock-state block: the observation variables must define `locks` (e.g. `locks ~ $(_fgs_nuisance_hint(lock_prior_mas, n_lock))`; see the FGSEpochAstromObs docstring)")
             end
             if n_drift > 0 &&
                !(haskey(priors.priors, :drift) || haskey(derived.variables, :drift))
-                error("this product carries a drift block: the observation variables must define `drift` (e.g. `drift ~ Product(fill(Normal(0, $drift_prior_mas_yr), $n_drift))`; see the FGSEpochAstromObs docstring)")
+                error("this product carries a drift block: the observation variables must define `drift` (e.g. `drift ~ $(_fgs_nuisance_hint(drift_prior_mas_yr, n_drift))`; see the FGSEpochAstromObs docstring)")
             end
         end
 

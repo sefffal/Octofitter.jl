@@ -52,6 +52,7 @@ makedocs(
                 "Joint Gaia-Hipparcos (G23H)" => "g23h.md",
                 "Gaia DR4" => "gaia-dr4-prerelease.md",
                 "Gaia DR4 Simulation" => "gaia-dr4-simulation.md",
+                "Hubble FGS" => "fgs.md",
                 "G23H Full Example" => "g23h-example.md",
             ],
             "Images and More" => [

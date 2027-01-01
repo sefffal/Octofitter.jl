@@ -77,9 +77,9 @@ years = mjd2date.(tab.epoch_utc)
 jyear = tab.tau .+ ref.epoch_jyear
 fig = Figure(size=(700, 450))
 for (row, (y, σ, label)) in enumerate(((tab.dx, tab.σ_x, "Δα* [mas]"), (tab.dy, tab.σ_y, "Δδ [mas]")))
-    ax = Axis(fig[row, 1]; ylabel=label, xlabel="year", xticks=2005:2010)
-    errorbars!(ax, jyear, y, σ)
-    scatter!(ax, jyear, y)
+    panel = Axis(fig[row, 1]; ylabel=label, xlabel="year", xticks=2005:2010)
+    errorbars!(panel, jyear, y, σ)
+    scatter!(panel, jyear, y)
 end
 fig
 ```
@@ -241,7 +241,7 @@ parallel tempering:
 
 ```@example 1
 initialize!(model)
-chain, pt = octofit_pigeons(model, n_rounds=10, explorer=SliceSampler())
+chain, pt = octofit_pigeons(model, n_rounds=9, explorer=SliceSampler())
 chain
 ```
 
@@ -268,7 +268,7 @@ msini = vec(chain["b_msini"]) ./ mjup
 # distance from an edge-on orbit does not depend on the direction of motion
 faceon(i) = min(rad2deg(i), 180 - rad2deg(i))
 
-fig = Figure(size=(760, 340))
+fig = Figure(size=(760, 380))
 ax1 = Axis(fig[1, 1]; xlabel="angle from face-on [°]", ylabel="fraction", limits=(0, 90, 0, nothing))
 ax2 = Axis(fig[1, 2]; xlabel="companion mass [Mjup]", xscale=log10, xticks=[10, 20, 50, 100, 200])
 for (i, label) in ((i_rv, "velocities only"), (i_joint, "velocities + FGS"))
@@ -277,7 +277,7 @@ for (i, label) in ((i_rv, "velocities only"), (i_joint, "velocities + FGS"))
 end
 vlines!(ax1, 4.0; color=:black, linestyle=:dash, label="Bean et al. 2007")
 vlines!(ax2, 142; color=:black, linestyle=:dash)
-axislegend(ax1; position=:lt)
+Legend(fig[2, 1:2], ax1; orientation=:horizontal)
 fig
 ```
 
@@ -286,13 +286,15 @@ mass = vec(chain["b_mass"]) ./ mjup
 Mtot = vec(chain["A_mass"]) .+ vec(chain["b_mass"])
 sma = cbrt.(Mtot .* (vec(chain["b_P"]) ./ 365.25) .^ 2)                          # AU
 a_star = sma .* vec(chain["b_mass"]) ./ Mtot .* vec(chain["plx"])                # mas
+# 16, 50, 84 and 95 %
 pct(x) = round.(quantile(x, (0.16, 0.5, 0.84, 0.95)), sigdigits=3)
-(; mass_Mjup = pct(mass), star_orbit_mas = pct(a_star), P_days = pct(vec(chain["b_P"])),
+(; mass_Mjup = pct(mass), mass_velocities_only = pct(msini ./ sin.(i_rv)), star_orbit_mas = pct(a_star), P_days = pct(vec(chain["b_P"])),
    e = pct(vec(chain["b_e"])))
 ```
 
-The posterior stops well short of 142 Mjup. But most of the mass posterior here comes from the
-velocities and the prior on the inclination: random orientations are rarely close to face-on.
+The FGS data cut off the nearly face-on orbits, and with them the tail towards high masses. But the
+rest of the mass posterior comes from the velocities and the prior on the inclination: random
+orientations are rarely close to face-on.
 To see what the FGS data say by themselves, we should compare how well they fit, without a
 prior.
 
@@ -347,7 +349,20 @@ axislegend(ax; position=:lt)
 fig
 ```
 
-@@PROFILE@@
+Below about 30 Mjup the curve is flat: an orbit that small improves the fit by no more than
+about 1, so the FGS data do not detect it. At 142 Mjup, the best orbit is worse than no orbit at
+all by nearly 50, for either direction of motion. At 78 Mjup the difference is about 10. So these
+data give an upper limit to the mass, and they do not support a stellar companion.
+
+How robust is this?
+
+- It needs all three seasons. Over the 1.2 years of 2005--2006, a small part of the orbit looks
+  like a proper motion. With only the epochs that Bean et al. had, a fit to this file prefers
+  neither case (the difference is −3). The season of 2008 separates the two.
+- It does not rest on a single orbit, but one matters most: without the orbit of December 2005
+  the difference falls from 48 to 21.
+- If every season had an additional independent error of 1 mas, the difference would be 27; with
+  2 mas it would be 11. The file already includes a season error of 0.5 mas.
 
 ### Look at the residuals
 
@@ -361,14 +376,63 @@ sims = [Octofitter.simulate(fgs, obscontext(series, fgs; draw=k)) for k in 1:len
 fig = Figure(size=(700, 480))
 for (row, (field, σ, label)) in enumerate(((:resid_x, tab.σ_x, "Δα* residual [mas]"),
                                            (:resid_y, tab.σ_y, "Δδ residual [mas]")))
-    ax = Axis(fig[row, 1]; ylabel=label, xlabel="year", xticks=2005:2010)
-    hlines!(ax, 0; color=:grey)
+    panel = Axis(fig[row, 1]; ylabel=label, xlabel="year", xticks=2005:2010)
+    hlines!(panel, 0; color=:grey)
     resid = mean(getproperty(s, field) for s in sims)
-    errorbars!(ax, jyear, resid, σ)
-    scatter!(ax, jyear, resid)
+    errorbars!(panel, jyear, resid, σ)
+    scatter!(panel, jyear, resid)
 end
 fig
 ```
 
+Epochs of one season move together, which is the shared error that the covariance matrix
+describes. Do not judge the fit from the error bars alone. The straight-line fit has ``χ² = 55``
+for 43 degrees of freedom, which is acceptable.
+
 ## Compare with the published orbits
-@@BEAN@@
+
+| | star's orbit [mas] | inclination | companion mass |
+|---|---|---|---|
+| [Bean et al. (2007)](https://arxiv.org/abs/0705.1861), FGS + velocities | 14.2 ± 0.2 | 4.0 ± 0.1° | 142 ± 11 Mjup |
+| Xiao et al. (2023), Hipparcos--Gaia + velocities | | | ~78 Mjup |
+| [Kiefer et al. (2025)](https://arxiv.org/abs/2409.16993), Gaia DR3 | | | ~15 Mjup |
+| [Gaia DR4 exoplanet catalogue](https://arxiv.org/abs/2612.15775), astrometry only | 0.87 ± 0.05 | 77 ± 2° | 6.3 ± 2.0 Mjup |
+| This page, FGS + velocities | see above | not measured | upper limit |
+
+The value of Xiao et al. is as quoted in the DR4 catalogue. That catalogue lists two solutions
+for this star: the size and inclination above are from its orbital solution, and the mass is from
+the other one, which also allows for an acceleration.
+
+Our result disagrees with Bean et al., although most of the observations are the same. The new
+reduction agrees with Gaia DR4: an orbit of about 1 mas, seen far from face-on, is fully
+consistent with the FGS positions. So is the proper motion. The straight-line fit gives
+181.8 ± 0.6 and −137.3 ± 0.5 mas/yr, where Gaia DR4 has 181.3 and −137.8. Bean et al. found
+169.0 and −142.3 mas/yr, because their large orbit took up part of the proper motion.
+
+!!! note "The notes in the file"
+    The header of this file, and its entry in `index.csv`, describe the companion as an M dwarf
+    that moves the star by more than 10 mas. That description comes from the literature, not from
+    the positions in the file, and the fit above does not support it. Always read the notes on
+    your star, but test them too.
+
+## When are FGS data useful?
+
+For HD 33636 the FGS data exclude a large orbit, but they are not precise enough to measure a
+small one. With errors of about 2 mas per orbit, much of it shared, that is the usual situation
+for planets. The data say more when
+
+- **the orbit is large.** For nearby binaries the signal is enormous. A straight line fitted to
+  the M-dwarf binary GJ 1081 has ``χ² ≈ 3800`` for 11 degrees of freedom.
+- **the period is long.** Most FGS epochs are 7 to 17 years older than the middle of Gaia DR4, so
+  together they can show a slow curve that neither would see alone.
+- **the star is bright**, where Gaia is limited by systematic errors.
+
+## Combine with Gaia
+
+FGS positions are in the frame of Gaia DR4 and do not use Gaia's measurements of the target
+itself. The two datasets are therefore independent, and no offset between their frames is needed.
+For a star with a companion, use the epoch astrometry: add a [`GaiaDR4AstromObs`](@ref) next to the
+FGS data, with the same `host` and the same system frame at J2017.5.
+
+Do not use the star's catalogue parallax and proper motion as priors in such a fit. They come from
+a model without a companion, and part of the orbit may be hidden in them.
