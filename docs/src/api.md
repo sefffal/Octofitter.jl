@@ -65,6 +65,7 @@ hiptyc_row
 tycho_scan_design
 hipparcos_operator
 FGSEpochAstromObs
+fgs_gls_fit
 ```
 
 These four live in the two unregistered subpackages, which `make.jl` loads so

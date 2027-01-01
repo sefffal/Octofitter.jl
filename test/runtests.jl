@@ -36,9 +36,9 @@ if TEST_MODE in ("all", "unit")
     @testset "Shared observation front-ends" begin
         include("v2/sky-offset.jl")
     end
-    # Also after likelihoods.jl: `reference_system`/`model_system` come from there.
+    # Self-contained: runs from the files in test/fgs_testdata.
     @testset "HST FGS epoch astrometry" begin
-        include("v2/fgs-pickle.jl")
+        include("v2/fgs.jl")
     end
     @testset "Radial velocity" begin
         include("v2/radial-velocity.jl")
@@ -96,9 +96,6 @@ if TEST_MODE in ("all", "unit")
     # After the two files above: it reuses their synthetic rows.
     @testset "HipTyc catalogue access" begin
         include("v2/hiptyc-catalogue.jl")
-    end
-    @testset "HST FGS epoch astrometry" begin
-        include("v2/fgs.jl")
     end
     @testset "Hierarchies and propagators" begin
         include("v2/hierarchy.jl")

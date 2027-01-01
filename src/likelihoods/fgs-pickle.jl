@@ -19,6 +19,12 @@ using LinearAlgebra
 const FGS_PICKLE_FORMAT = "PICKLEFGS-EPOCHASTROM"
 const FGS_PICKLE_FVERS = 4  # the format version this reader implements
 
+# Prior of a nuisance block with `n` entries. A block of one is a plain `Normal`: the model
+# compiler stores a variable of length one as a number, which a `Product` prior cannot score.
+# The likelihood reads both the same way, because `x[1]` of a number is the number.
+_fgs_nuisance_prior(σ, n) = n == 1 ? Normal(0.0, σ) : Product(fill(Normal(0.0, σ), n))
+_fgs_nuisance_hint(σ, n) = n == 1 ? "Normal(0, $σ)" : "Product(fill(Normal(0, $σ), $n))"
+
 """
     FGSEpochAstromObs(filename; host, companions=(), ref=Barycentre,
                       name="FGS", marginalize=true, variables=nothing)
@@ -34,6 +40,9 @@ pickle-fgs pipeline (`PICKLEFGS-EPOCHASTROM` format; see pickle-fgs
 `host` is the star the FGS normal points are centred on, `companions` are the
 bodies whose light may blend into that source, and `ref` is what the host's
 reflex is measured against — `Barycentre` by default.
+
+The host's reflex always includes every body of the system. `companions` matters
+only for light, so a dark companion may be listed or left out.
 
 Companion flux ratios come from the same three-tier lookup [`G23HObs`](@ref)
 documents, in the `:FGS` band: this observation's own `fluxratio` vector,
@@ -98,7 +107,8 @@ given — pass your own to override, keeping the same names):
   FineLock wrong-lock crossing offset [mas, ideal frame] per LOCKSTATE
   row, shared by the epochs with `LOCK_CLU == CLUSTER` and applied through
   the per-epoch ideal→sky map on the displaced axis only. Prior
-  `Product(fill(Normal(0, LOCKPRI), n_lock))` with the file's broad
+  `Product(fill(Normal(0, LOCKPRI), n_lock))` (a plain `Normal` for one
+  row) with the file's broad
   conditioning prior — the physical slab prior arbitrated the discrete
   lock *states* in the producing pipeline (`picklefgs.lockstate`); the
   exported hard assignment had p ≈ 1 everywhere. These MUST stay free
@@ -362,7 +372,7 @@ function FGSEpochAstromObs(
             plx_measured=get(hdr, "PLXOK", true) == true,
         )
         if !meta.chi2_ok && meta.plx_measured
-            @warn "This FGS product shipped with its per-field validation gate FLAGGED (χ²red of the embedded 5-parameter check outside [0.5, 2.0]). The covariance may not price all structure on this field; interpret posteriors with care. See pickle-fgs spec/09 §6." meta.chi2red_5p
+            @warn "The star's motion in this FGS product is not described by parallax and proper motion alone, with the file's own errors (χ²red of its 5-parameter fit is outside [0.5, 2.0]). That is expected for a star with a companion that moves it, if the model includes the companion. Otherwise the errors may be wrong: see the notes on this star in the index of the pickle-fgs release." meta.chi2red_5p
         end
 
         if isnothing(variables)
@@ -374,10 +384,10 @@ function FGSEpochAstromObs(
                 priors_dict[:offsets_u] = Product(fill(Normal(0.0, 1.0), k))
             end
             if n_lock > 0
-                priors_dict[:locks] = Product(fill(Normal(0.0, lock_prior_mas), n_lock))
+                priors_dict[:locks] = _fgs_nuisance_prior(lock_prior_mas, n_lock)
             end
             if n_drift > 0
-                priors_dict[:drift] = Product(fill(Normal(0.0, drift_prior_mas_yr), n_drift))
+                priors_dict[:drift] = _fgs_nuisance_prior(drift_prior_mas_yr, n_drift)
             end
             priors = Priors(priors_dict)
             derived = Derived(OrderedDict{Symbol,Any}(), (), ())
@@ -393,11 +403,11 @@ function FGSEpochAstromObs(
             end
             if n_lock > 0 &&
                !(haskey(priors.priors, :locks) || haskey(derived.variables, :locks))
-                error("this product carries a lock-state block: the observation variables must define `locks` (e.g. `locks ~ Product(fill(Normal(0, $lock_prior_mas), $n_lock))`; see the FGSEpochAstromObs docstring)")
+                error("this product carries a lock-state block: the observation variables must define `locks` (e.g. `locks ~ $(_fgs_nuisance_hint(lock_prior_mas, n_lock))`; see the FGSEpochAstromObs docstring)")
             end
             if n_drift > 0 &&
                !(haskey(priors.priors, :drift) || haskey(derived.variables, :drift))
-                error("this product carries a drift block: the observation variables must define `drift` (e.g. `drift ~ Product(fill(Normal(0, $drift_prior_mas_yr), $n_drift))`; see the FGSEpochAstromObs docstring)")
+                error("this product carries a drift block: the observation variables must define `drift` (e.g. `drift ~ $(_fgs_nuisance_hint(drift_prior_mas_yr, n_drift))`; see the FGSEpochAstromObs docstring)")
             end
         end
 
@@ -544,7 +554,11 @@ function _fgs_model!(
     # Test the primal: a differentiated zero mass is a Dual whose value is
     # zero but whose partials are not, so `iszero` on it is false.
     active = map(c -> !iszero(PlanetOrbits._primal(masses[c.idx])), comps)
-    if any(active)
+    # Skip only when nothing can move the host: `companions` lists the bodies whose
+    # light may blend in, not the bodies whose mass matters. The host's reflex is due to
+    # every body in the system, so an empty (or massless) `companions` is no reason to
+    # leave it out.
+    if any(active) || !_g23h_static_source(reference, hostref)
         f = _g23h_fluxratios(θ_obs, :fluxratio, Val(:FGS), sys,
             hostref.idx, cidx, active, T)
         photo = _g23h_photocentre(sys, hostref.idx, cidx, f, T)
