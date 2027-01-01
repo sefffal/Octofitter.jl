@@ -465,7 +465,12 @@ function GaiaDR4AstromObs(observations;
     # See `materialize_cols`.
     table = materialize_cols(Table(observations))
     if hasproperty(table, :obs_time_tcb) && !hasproperty(table, :epoch)
-        table = Table(table; epoch=jd2mjd.(table.obs_time_tcb))
+        any(v -> v isa AbstractVector, table.obs_time_tcb) && error(
+            "GaiaDR4AstromObs \"$name\": `obs_time_tcb` holds arrays, so this is the archive's " *
+            "per-CCD table. Reduce it to one abscissa per transit first: " *
+            "`GaiaDR4AstromObs(reduce_dr4_transits(table); …)`.")
+        bary = hasproperty(table, :obs_time_bary_corr) ? _dr4_float.(table.obs_time_bary_corr) : 0.0
+        table = Table(table; epoch=_dr4_time_mjd.(table.obs_time_tcb, bary))
     end
     equal_length_cols(table) ||
         error("The columns in the input data do not all have the same length")

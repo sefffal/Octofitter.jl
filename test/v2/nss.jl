@@ -175,6 +175,19 @@ end
     @test isnothing(Octofitter._nss_get_float(nt, :nonexistent))
 end
 
+@testset "t_periastron counts from each release's own epoch" begin
+    dr3 = (; nss_solution_type="Orbital", nss_solution()...)
+    dr4 = (; solution_type="Orbital", nss_solution()...)       # DR4's column name
+    dr4 = merge(dr4, (; t_periastron=dr3.t_periastron - 1.5 * 365.25))
+    model = nss_test_model()
+    for sol in (nss_solution(), dr3, dr4)
+        seed = with_logger(NullLogger()) do
+            Octofitter.nss_to_starting_point(sol, model; body=:b)
+        end
+        @test seed.bodies.b.tp ≈ NSS_TP
+    end
+end
+
 @testset "nss_to_starting_point: Campbell body" begin
     model = nss_test_model()
     seed = with_logger(NullLogger()) do

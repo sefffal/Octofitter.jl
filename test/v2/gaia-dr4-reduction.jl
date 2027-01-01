@@ -300,3 +300,30 @@ end
     @test a.subpixel_terms.info + b.subpixel_terms.info ≈ t.info
     @test a.subpixel_terms.score + b.subpixel_terms.score ≈ t.score
 end
+
+@testset "obs_time_tcb: nanoseconds or Julian dates, integer or float" begin
+    t_ns = round(Int64, 2500.25 * 86_400e9)
+    @test Octofitter._dr4_time_mjd(t_ns) ≈ 57697.25 atol = 1e-9
+    @test Octofitter._dr4_time_mjd(Float64(t_ns)) ≈ 57697.25 atol = 1e-9
+    @test Octofitter._dr4_time_mjd(t_ns, 86_400e9) ≈ 57698.25 atol = 1e-9
+    @test Octofitter._dr4_time_mjd(2_457_697.75) ≈ 57697.25 atol = 1e-9
+    @test isnan(Octofitter._dr4_time_mjd(missing))
+    @test_throws "neither nanoseconds" Octofitter._dr4_time_mjd(57697.25)
+
+    # A reader that made the archive's integers floats gets the same epochs.
+    tab = dr4r_archive(Xoshiro(1); n=20).tab
+    r = reduce_dr4_transits(tab)
+    rf = reduce_dr4_transits(Table(tab; obs_time_tcb=[Float64.(t) for t in tab.obs_time_tcb]))
+    @test rf.epoch ≈ r.epoch atol = 1e-8
+    @test all(t -> 55000 < t < 60000, r.epoch)
+
+    # A per-transit table that still has the archive's times and no `epoch`.
+    bare = Table(; r.scan_pos_angle, r.parallax_factor_al, r.centroid_pos_al, r.centroid_pos_error_al,
+        outlier_flag=falses(length(r)))
+    ns = round.(Int64, (r.epoch .- 55197.0) .* 86_400e9)
+    build(t) = GaiaDR4AstromObs(t; fov_offsets=false, subpixel=false)
+    want = build(Table(bare; r.epoch)).table.epoch
+    @test build(Table(bare; obs_time_tcb=ns)).table.epoch ≈ want atol = 1e-8
+    @test build(Table(bare; obs_time_tcb=ns .- 1000, obs_time_bary_corr=fill(1000, length(r)))).table.epoch ≈ want atol = 1e-8
+    @test build(Table(bare; obs_time_tcb=r.epoch .+ 2_400_000.5)).table.epoch ≈ want atol = 1e-8
+end

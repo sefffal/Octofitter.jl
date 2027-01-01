@@ -610,3 +610,37 @@ end
     @test_throws r"must be anchored together" anchored_frame(interim, :A, REF_EP,
         (true, false, true, true, true, true); CATALOG...)
 end
+
+@testset "a runaway mass is rejected, not thrown" begin
+    # With no upper bound on the host's prior, a hot chain reaches masses that
+    # put the barycentre's parallax at exactly zero.
+    A = Body(name="A", variables=@variables begin
+        mass ~ truncated(Normal(1.61, 0.1), lower=0.1)
+    end)
+    b = Body(name="b", about=A, variables=@variables begin
+        mass = 0.1; a ~ Uniform(1, 50); e = 0.1; i = 1.0; ω = 0.1; Ω = 0.2; tp = 57000.0
+    end)
+    frame = AnchoredFrame(A; ref_epoch=57936.375, variables=@variables begin
+        plx_A = 32.5; ra_A = 10.0; dec_A = 10.0; pmra_A = 0.0; pmdec_A = 0.0; rv_A = 0.0
+    end)
+    obs = RelAstromObs(Table(epoch=[57000.0], ra=[100.0], dec=[10.0], σ_ra=[1.0], σ_dec=[1.0],
+        cor=[0.0]); target=b, ref=A, name="x")
+    sys = System(name="runaway", bodies=[A, b], observations=[obs], variables=frame)
+    model = Octofitter.LogDensityModel(sys; verbosity=0)
+    k = findfirst(x -> x > 100, [model.arr2nt(model.invlink([j == i ? 8.0 : 0.0 for j in 1:2])).bodies.A.mass
+                                 for i in 1:2])
+    at(y) = [j == k ? y : 0.0 for j in 1:2]
+    @test isfinite(model.ℓπcallback(at(0.0)))
+    zeroplx = filter(0.0:2.0:700.0) do y
+        try
+            model.arr2nt(model.invlink(at(y)))
+            false
+        catch err
+            err isa DomainError || rethrow()
+            true
+        end
+    end
+    @test !isempty(zeroplx)
+    @test all(y -> model.ℓπcallback(at(y)) == -Inf, zeroplx)
+    @test model.∇ℓπcallback(at(first(zeroplx)))[1] == -Inf
+end

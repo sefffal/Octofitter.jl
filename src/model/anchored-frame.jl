@@ -259,6 +259,11 @@ function anchored_frame(posys::PlanetOrbits.System, anchor, ref_epoch,
     solve = (p) -> _anchor_map(p, a, float(ref_epoch), correct, cat;
         window, method, observing_geometry, barycentric_lighttime)
     f1 = solve(posys)
+    # A runaway mass (a prior with no upper bound, far out in a hot chain) puts
+    # the barycentre at infinity. That is a property of the draw, so reject it.
+    iszero(ForwardDiff.value(f1.plx)) && throw(DomainError(f1.plx,
+        "anchored_frame: the barycentre's parallax is zero, because the anchor " *
+        "$(a)'s offset from it is not finite on the sky"))
     refine || return f1
     f2 = PlanetOrbits.reframe(posys; f1.ra, f1.dec, f1.plx, f1.pmra, f1.pmdec, f1.rv,
         ref_epoch=float(ref_epoch))

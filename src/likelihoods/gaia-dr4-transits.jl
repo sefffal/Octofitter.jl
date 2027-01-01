@@ -50,6 +50,19 @@ function dr4_fov(transit_id::Integer)
 end
 
 _dr4_float(x) = (ismissing(x) || isnothing(x)) ? NaN : Float64(x)
+
+# An `obs_time_tcb` value as MJD. The archive's column counts nanoseconds since
+# J2010.0 (JD 2455197.5), to which the barycentric correction `bary` [ns] is
+# added; Julian dates are also accepted. The size of the number says which it
+# is, not its type: readers often turn the archive's integers into floats.
+function _dr4_time_mjd(t, bary=0.0)
+    (ismissing(t) || isnothing(t) || isnan(t)) && return NaN
+    abs(t) > 1e12 && return 55197.0 + (t + bary) / 86_400e9
+    2.4e6 < t < 2.5e6 && return Float64(t) - 2_400_000.5
+    error("`obs_time_tcb` = $t is neither nanoseconds since J2010.0 (the Gaia archive's " *
+          "unit) nor a Julian date. If your times are already MJD, name the column `epoch`.")
+end
+
 _dr4_true(x) = !(ismissing(x) || isnothing(x)) && Bool(x)
 
 # One used CCD observation.
@@ -87,22 +100,20 @@ function _dr4_group_ccds(cols, names, subpixel)
     ucol = subpixel ? Tables.getcolumn(cols, :sub_pixel_coord) : nothing
 
     nested = any(v -> v isa AbstractVector, x)
-    # Times as MJD. `epoch` is taken as it is; `obs_time_tcb` is the archive's
-    # integer nanoseconds since JD 2455197.5, to which the per-transit
-    # barycentric correction [ns] is added when present, or a float JD.
+    # Times as MJD. `epoch` is taken as it is; see `_dr4_time_mjd` for
+    # `obs_time_tcb`.
     tcol, bary = if :epoch in names
         Tables.getcolumn(cols, :epoch), nothing
     else
         need(:obs_time_tcb), :obs_time_bary_corr in names ?
                              Tables.getcolumn(cols, :obs_time_bary_corr) : nothing
     end
-    mjd(t, b) = t isa Integer ? 55197.0 + (t + b) / 86_400e9 : Float64(t)
-    tjd = !(:epoch in names)
+    tcb = !(:epoch in names)
     function time(r, k)
         v = nested && tcol[r] isa AbstractVector ? tcol[r][k] : tcol[r]
         (ismissing(v) || isnothing(v)) && return NaN
         b = bary === nothing ? 0.0 : _dr4_float(bary[r])
-        return mjd(v, b) - (tjd && !(v isa Integer) ? 2_400_000.5 : 0.0)
+        return tcb ? _dr4_time_mjd(v, b) : Float64(v)
     end
     at(c, r, k) = c[r] isa AbstractVector ? c[r][k] : c[r]
 
@@ -245,7 +256,7 @@ It needs `transit_id`, `centroid_pos_al` and `centroid_pos_error_al` [mas],
 `scan_pos_angle` [degrees], `parallax_factor_al`, `used_by_agis_al` (or an
 `outlier_flag` that is 0 where it is true), `sub_pixel_coord` [pix] unless
 `subpixel=false`, and the time as `epoch` [MJD] or `obs_time_tcb` (the
-archive's integer ns, to which `obs_time_bary_corr` is added, or a float JD).
+archive's ns since J2010.0, to which `obs_time_bary_corr` is added, or a JD).
 `ra0`, `dec0` and `g_mag` are carried through when present. Transits with no
 CCD used by AGIS are left out.
 

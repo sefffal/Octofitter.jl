@@ -89,10 +89,9 @@ ccd = read_dr4_epoch_astrometry(file)
 ccd[1:3, [:transit_id, :ra0, :dec0, :obs_time_tcb, :scan_pos_angle, :centroid_pos_al, :used_by_agis_al]]
 ```
 
-!!! warning "Keep the times as integers"
-    `obs_time_tcb` counts **nanoseconds** since J2010.0 (JD 2455197.5, TCB) and must stay an
-    `Int64`. If your own reader turns it into a floating-point number,
-    `reduce_dr4_transits` takes it for a Julian date.
+!!! note "Times are in nanoseconds"
+    `obs_time_tcb` counts **nanoseconds** since J2010.0 (JD 2455197.5, TCB), not days.
+    `reduce_dr4_transits` converts it to MJD and applies `obs_time_bary_corr`.
 
 The columns this tutorial uses are:
 
