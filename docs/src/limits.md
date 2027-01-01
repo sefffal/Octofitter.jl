@@ -18,7 +18,7 @@ The recipe is the same in every case: build a model in which the companion's *br
     astrometry below is real.
 
     The L′ contrast image is the example from [Fitting Images](@ref fit-images). It is a
-    stand-in, not a real observation of this star, and so is the age of 10 Myr we give the
+    stand-in, not a real observation of this star, and so is the age of 300 Myr we give the
     star to go with it.
 
 ```@example 1
@@ -102,31 +102,37 @@ hip_obs = HipparcosLegacyObs(hiptyc; target = A, blends = (B,), ref = Barycentre
 nothing # hide
 ```
 
-Comparing positions 26 years apart needs a **full** absolute frame in the system block:
-`plx, ra, dec, pmra, pmdec, rv, ref_epoch`. Declaring only some of them is an error.
+Comparing positions 26 years apart needs a [full absolute frame](@ref dr4-absolute). We sample the
+**star's** position and motion, which is what Gaia measures, and let [`AnchoredFrame`](@ref) derive
+the barycentre's. That matters in a search for limits: a massive companion on a wide orbit moves
+the barycentre far from the star, and sampling the barycentre directly mixes badly just there.
 
 ```@example 1
 ra0, dec0 = first(transits.ra0), first(transits.dec0)   # DR4's reference point for this star
+
+frame(variables) = AnchoredFrame(A;
+    ref_epoch = 57936.375,              # J2017.5, the reference epoch of Gaia DR4
+    window = extrema(transits.epoch),   # "motion" means the mean motion during DR4
+    variables)
 
 sys_astrom = System(
     name="limits_astrom",
     bodies=[A, B],
     observations=[gaia_obs, hip_obs],
-    variables=@variables begin
-        M_pri ~ truncated(Normal(1.0, 0.05), lower=0.1)    # M⊙
+    variables=frame(@variables begin
+        M_pri ~ truncated(Normal(1.0, 0.05), lower=0.1, upper=3)    # M⊙
         M_sec ~ LogUniform(0.2mjup, 65mjup)                # M⊙ -- note the units!
 
-        plx ~ Uniform(35, 50)
-        Δra_mas  ~ Normal(0, 1000)
-        Δdec_mas ~ Normal(0, 1000)
-        ra  = $ra0 + Δra_mas / (3.6e6 * cosd($dec0))
-        dec = $dec0 + Δdec_mas / 3.6e6
-        # Wide priors on the centre-of-mass proper motion: the data constrain these.
-        pmra  ~ Uniform(-44, 156)
-        pmdec ~ Uniform(94, 294)
-        rv = $(1e3 * hiptyc.rv_used)   # m/s
-        ref_epoch = 57936.375          # J2017.5
-    end
+        plx_A ~ Uniform(35, 50)
+        Δra_A  ~ Normal(0, 1000)       # mas from the reference point
+        Δdec_A ~ Normal(0, 1000)
+        ra_A  = $ra0 + Δra_A / (3.6e6 * cosd($dec0))
+        dec_A = $dec0 + Δdec_A / 3.6e6
+        # Wide priors on the star's proper motion: the data constrain these.
+        pmra_A  ~ Uniform(-44, 156)
+        pmdec_A ~ Uniform(94, 294)
+        rv_A = $(1e3 * hiptyc.rv_used)   # m/s
+    end)
 )
 model_astrom = Octofitter.LogDensityModel(sys_astrom)
 ```
@@ -164,7 +170,7 @@ The empty corner is what the data rule out. As a number, here is the mass below 
 the posterior lies, in bins of semi-major axis:
 
 ```@example 1
-upper_limits(chain) = map([(1,2), (2,4), (4,8), (8,16), (16,32), (32,65)]) do (lo, hi)
+upper_limits(chain) = map([(1,4), (4,16), (16,32), (32,65)]) do (lo, hi)
     inbin = lo .<= vec(chain[:B_a]) .< hi
     (; a_au="$(lo)–$(hi)", draws=count(inbin),
        mass95_mjup=round(quantile(vec(chain[:B_mass])[inbin] ./ mjup, 0.95), sigdigits=2))
@@ -172,7 +178,9 @@ end
 DataFrame(upper_limits(chain_astrom))
 ```
 
-LIMITS_TEXT
+Within 16 AU, Gaia rules out planets heavier than Jupiter. Further out, the orbit takes much longer than
+Gaia's five years, and its pull looks like a constant proper motion. The Hipparcos position
+then helps, because a star that is being pulled does not keep the same proper motion for 26 years.
 
 !!! note "Limits depend on the mass prior"
     This is a 95% credible limit under a log-uniform mass prior that starts at 0.2 M<sub>jup</sub>.
@@ -215,10 +223,10 @@ B_img = Body(
         elseif mass > 10mjup
             8.2 # jump to absurdly bright
         else
-            16.7 # jump to absurdly dim
+            25.0 # jump to absurdly dim
         end
         # Apparent magnitude at the system's distance, relative to the star's
-        rel_mag_L = abs_mag_L′ + 5log10(1000/system.plx) - 5 - system.star_mag_L
+        rel_mag_L = abs_mag_L′ + 5log10(1000/system.plx_A) - 5 - system.star_mag_L
         # Convert to contrast -- the same units as the image. This
         # 10^(-0.4 Δmag) step is what makes `flux_L` a *linear* flux.
         flux_L = 10.0^(rel_mag_L/-2.5)
@@ -268,12 +276,13 @@ HD_img = System(
     observations=[image_data],
     variables=@variables begin
         # age ~ truncated(Normal(40, 15),lower=0, upper=200)
-        age = 10                                           # Myr
+        age = 300                                          # Myr
         M_pri ~ truncated(Normal(1.0, 0.05), lower=0.1)    # M⊙
         # Mass of the secondary.
         # Make sure to pick only a mass range that is covered by your models.
         M_sec ~ LogUniform(0.55mjup, 65mjup)               # M⊙
-        plx ~ truncated(Normal(41.7, 0.1), lower=0.1)
+        plx_A ~ truncated(Normal(41.7, 0.1), lower=0.1)
+        plx = plx_A
         star_mag_L = 5.3                                   # the star's apparent L′ magnitude
     end
 )
@@ -326,22 +335,21 @@ sys_both = System(
     name="limits_both",
     bodies=[A, B_img],
     observations=[image_data, gaia_obs, hip_obs],
-    variables=@variables begin
-        age = 10                                           # Myr
-        M_pri ~ truncated(Normal(1.0, 0.05), lower=0.1)
+    variables=frame(@variables begin
+        age = 300                                          # Myr
+        M_pri ~ truncated(Normal(1.0, 0.05), lower=0.1, upper=3)
         M_sec ~ LogUniform(0.55mjup, 65mjup)
         star_mag_L = 5.3
 
-        plx ~ Uniform(35, 50)
-        Δra_mas  ~ Normal(0, 1000)
-        Δdec_mas ~ Normal(0, 1000)
-        ra  = $ra0 + Δra_mas / (3.6e6 * cosd($dec0))
-        dec = $dec0 + Δdec_mas / 3.6e6
-        pmra  ~ Uniform(-44, 156)
-        pmdec ~ Uniform(94, 294)
-        rv = $(1e3 * hiptyc.rv_used)
-        ref_epoch = 57936.375
-    end
+        plx_A ~ Uniform(35, 50)
+        Δra_A  ~ Normal(0, 1000)
+        Δdec_A ~ Normal(0, 1000)
+        ra_A  = $ra0 + Δra_A / (3.6e6 * cosd($dec0))
+        dec_A = $dec0 + Δdec_A / 3.6e6
+        pmra_A  ~ Uniform(-44, 156)
+        pmdec_A ~ Uniform(94, 294)
+        rv_A = $(1e3 * hiptyc.rv_used)
+    end)
 )
 model_both = Octofitter.LogDensityModel(sys_both)
 

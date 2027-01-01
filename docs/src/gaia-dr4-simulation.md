@@ -673,7 +673,7 @@ pct(v) = (; median = median(v), lo = quantile(v, 0.16), hi = quantile(v, 0.84))
 
 The mass fraction is a **measurement**. The prior on it — implied by the two independent
 mass priors, which say nothing about the ratio — is a broad hump covering 0.19–0.63 at
-68%; the posterior is about ten times narrower, and agrees with the truth. That came from
+68%; the posterior is about ten times narrower, and within 2σ of the truth. That came from
 nothing but the ratio of the two stars' curvatures.
 
 The total mass is not. What the accelerations actually constrain is `M / r³`, and `r`

@@ -370,7 +370,15 @@ Pday = sqrt.(chain["b_a"].^3 ./ (chain["A_mass"] .+ chain["b_mass"])) .* 365.25
    jitter_mas  = q(chain["GaiaDR4_astrometric_jitter"]))
 ```
 
-RESULTS_TEXT
+The fit recovers the published planet from Gaia data alone: the mass agrees within the errors,
+and the period within 1.5σ. Stefansson et al. also had radial velocities, which pin down the period
+far better than five years of astrometry can.
+
+!!! note "Check that the sampler has converged"
+    In the table that `octofit_pigeons` prints, look for a stable `log(Z₁/Z₀)`, a `min(α)` that is not
+    close to zero, and a `restarts` count above zero. Use about twice as many chains as the value of
+    `Λ`, and add rounds until the other numbers settle. This model needs all 12 rounds: after 10 it
+    had restarted once. See [Samplers](@ref samplers).
 
 ```@example 1
 octoplot(model, chain)
