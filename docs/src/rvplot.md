@@ -30,8 +30,8 @@ in the frame belongs to the same sample.
 Show many draws and that stops being true — there is no one calibration to put
 the data in. So `octoplot` does the opposite: it leaves each instrument's
 measurements exactly as reported, gives each instrument its own panel, and lets
-**each draw's model curve carry that draw's own offset and trend**. The curves
-move; the data stay put. That is the only arrangement in which a posterior
+**each draw's model curve carry that draw's own offset and trend** (and its
+secular acceleration, where the series models it). The curves move; the data stay put. That is the only arrangement in which a posterior
 cloud and a dataset are both drawn correctly.
 
 ```julia
@@ -137,7 +137,7 @@ which is what keeps several instruments separable on one axis; `:black` is
 the per-instrument-panel convention [`octoplot`](@ref) uses. The same keyword
 is accepted by [`timeseriespanel!`](@ref) and [`phasefoldpanel!`](@ref).
 
-!!! note "`show_perspective` draws a term the model curve leaves out"
+!!! note "Secular acceleration on a shared axis"
     Whether the system barycentre's own secular (perspective) radial-velocity
     drift is part of the fit is declared **per dataset**: an absolute
     `RadialVelocityObs` carries `secular_acceleration=:model` (the default —
@@ -145,14 +145,16 @@ is accepted by [`timeseriespanel!`](@ref) and [`phasefoldpanel!`](@ref).
     pipeline already removed it, so the model adds nothing). See
     [How Octofitter Computes Orbits](@ref orbit-computation).
 
-    Either way the drift is not in *this figure's* model curve, which comes
-    from the pure `radvel` query, and the data are calibrated only by each
-    instrument's `offset` and `trend_function`. So with `:model` and an
-    absolute frame the plotted points carry the drift while the curve does not.
-    The residual strip and the phase folds are unaffected — they go through the
-    full forward model, drift included. `show_perspective=true` overlays that
-    drift (`PlanetOrbits.frame_rv`, relative to its value at the first plotted
-    epoch) as a dashed orange line so you can see how large it is.
+    Instruments with different settings share one curve here, so the curve is
+    the orbit alone and the drift is taken out of the **points**: a `:model`
+    series has the drift this draw fitted subtracted, just like its `offset`
+    and `trend_function`, and a `:data_corrected` series never contained it.
+    `show_perspective=true` overlays the drift (`PlanetOrbits.frame_rv`,
+    relative to its value at the first plotted epoch) as a dashed orange line
+    so you can see how large it is.
+
+    [`octoplot`](@ref) leaves the measurements as reported, so there the drift
+    appears in the model curve of each `:model` instrument instead.
 
 ### Choosing a draw
 
