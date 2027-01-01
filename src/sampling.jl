@@ -225,6 +225,14 @@ LogDensityProblems.capabilities(ldm_any::Type{<:LogDensityModelAny}) = LogDensit
 
 
 
+# How AdvancedHMC redraws its progress bar. By default it prints ten lines of
+# statistics under the bar and moves the cursor back up to overwrite them. A
+# notebook or a log file ignores the cursor movement, so every update is
+# appended and the output runs to hundreds of pages (#50). Anywhere but a real
+# terminal, draw the one-line bar, which only needs a carriage return.
+_progress_updater(io::IO) =
+    io isa Base.TTY ? AdvancedHMC.pm_next! : AdvancedHMC.simple_pm_next!
+
 """
 The method signature of Octofitter.hmc is as follows:
 
@@ -373,6 +381,7 @@ Base.@nospecializeinfer function advancedhmc(
         adaptation;
         verbose=verbosity>=4,
         progress=verbosity>=1,
+        (pm_next!)=_progress_updater(stderr),
         drop_warmup,
     )
     stop_time = fill(time(), 1)
