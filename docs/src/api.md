@@ -64,6 +64,7 @@ legacy_early_epoch_obs
 hiptyc_row
 tycho_scan_design
 hipparcos_operator
+Octofitter.hipparcos_iad
 FGSEpochAstromObs
 ```
 

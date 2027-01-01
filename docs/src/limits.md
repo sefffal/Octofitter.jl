@@ -370,7 +370,9 @@ chain_both, pt = octofit_pigeons(model_both, n_chains=32, n_chains_variational=0
 nothing # hide
 ```
 
-Compare all three posteriors to see limits:
+Compare all three posteriors to see limits. Close to the star the astrometry is the more sensitive, and on wide
+orbits the image is. Together they leave only light companions. (The image limits stop at 0.55 M<sub>jup</sub>, where
+the range of the evolutionary model ends.)
 ```@example 1
 vis_layers = (
     PairPlots.Contour(sigmas=[1,3]),

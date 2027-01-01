@@ -108,7 +108,7 @@ unique((; r.fov, amplitude_mas = hypot(r.subpixel_sin_ref, r.subpixel_cos_ref)) 
 At G = 3.5 this star saturates Gaia's detectors, and it is a good example of why the
 calibration terms exist. The numbers above are the amplitudes of the periodic error that
 `reduce_dr4_transits` found and removed in each field of view. The planet moves the star by
-about 1 mas.
+about 1.5 mas.
 
 ```@example 1
 gaia_obs = GaiaDR4AstromObs(
@@ -177,7 +177,7 @@ model = Octofitter.LogDensityModel(sys)
     This star is 3.2 pc away. As it approaches or recedes, its proper motion changes, even
     with no planet at all. HipTyc lists the literature value of the barycentre's velocity
     (`rv_used`, 16.4 km/s) and its effect: `persp_dra` says that leaving it out would misplace the
-    Hipparcos position by 3.5 mas, about as much as the planet itself does.
+    Hipparcos position by 3.5 mas, more than twice the size of the planet's effect on the star.
 
 !!! warning "Do not use the catalogue proper motion or parallax as a prior"
     Gaia's catalogue values come from the same measurements as the epoch astrometry, and they
