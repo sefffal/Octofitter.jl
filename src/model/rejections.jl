@@ -136,7 +136,10 @@ end
 # expression (see `_emit_namespace`), so a stack trace names the variable.
 const _VARIABLE_FILE_PREFIX = "@variables "
 
-_inbase(f) = (s = string(f.file); startswith(s, "./") || !isnothing(findfirst("/stdlib/", s)))
+# Stack frames on Windows use backslashes.
+_framefile(f) = replace(string(f.file), '\\' => '/')
+
+_inbase(f) = (s = _framefile(f); startswith(s, "./") || !isnothing(findfirst("/stdlib/", s)))
 
 # The most useful one-line answer to "where": the variable if there is one,
 # otherwise the first frame outside Base. (A derived variable written as a
@@ -144,12 +147,12 @@ _inbase(f) = (s = string(f.file); startswith(s, "./") || !isnothing(findfirst("/
 function _throw_location(site, st)
     site === :orbits && return "orbit construction"
     for f in st
-        s = chopprefix(string(f.file), "./")   # Base adds this to a bare file name
+        s = chopprefix(_framefile(f), "./")   # Base adds this to a bare file name
         startswith(s, _VARIABLE_FILE_PREFIX) && return "variable `$(chopprefix(s, _VARIABLE_FILE_PREFIX))`"
     end
     for f in st
         _inbase(f) && continue
-        at = "$(basename(string(f.file))):$(f.line)"
+        at = "$(basename(_framefile(f))):$(f.line)"
         return f.func === Symbol("macro expansion") ? at : "$(f.func) at $at"
     end
     return "unknown location"

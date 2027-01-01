@@ -281,3 +281,15 @@ end
     @test 0.05 < s.rejected / 5000 < 0.15
     @test any(r -> occursin("variable `b.a`", string(r.message)), logs)
 end
+
+@testset "the report names the variable on Windows too" begin
+    frame(func, file, line) = Base.StackTraces.StackFrame(func, Symbol(file), line)
+    for (sep, root) in (("/", "/home/me/"), ("\\", "C:\\me\\"))
+        inbase = frame(:sqrt, ".$(sep)math.jl", 645)
+        variable = frame(Symbol("macro expansion"), ".$(sep)@variables b.a", 1)
+        mine = frame(:myfunc, "$(root)model.jl", 12)
+        @test Octofitter._throw_location(:variables, [inbase, variable]) == "variable `b.a`"
+        @test Octofitter._throw_location(:likelihood, [inbase, mine]) == "myfunc at model.jl:12"
+        @test Octofitter._throw_location(:likelihood, [inbase]) == "unknown location"
+    end
+end
