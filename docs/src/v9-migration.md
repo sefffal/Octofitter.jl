@@ -421,6 +421,17 @@ duplicated epochs are a construction-time error instead of a silent `-Inf`.
 an `offset` — the zero point is integrated out analytically, so declaring one
 was always a mistake.
 
+!!! warning "Posteriors from marginalized RVs widen on upgrade"
+    Up to OctofitterRadialVelocity 8.1.1, `MarginalizedStarAbsoluteRVObs` returned
+    twice the correct log-likelihood (plus a constant), as if every RV point had
+    been observed twice. `MarginalizedRVObs` fixes this, as does the v8 release
+    8.1.2, so the same model and data give a different posterior: where the RVs
+    dominate, it is about √2 wider. In a joint fit the RVs also lose the extra
+    weight they had against the other data and the priors, so best-fit values can
+    move too. Results made with 8.1.1 or earlier using this likelihood are worth
+    re-running. `StarAbsoluteRVObs` was not affected.
+    See [#174](https://github.com/sefffal/Octofitter.jl/issues/174).
+
 The RV-specific Makie extension is gone: the single-draw RV summary lives in core now,
 built from [`octoplot`](@ref)'s own generic panels. It is also **renamed** — it draws one
 posterior draw, not the posterior, so `rvpostplot` is now [`rvplot`](@ref) and
@@ -603,6 +614,13 @@ now covers RV data, not just astrometry.
   catalog row. Read it with [`gaia_dr3_solution`](@ref)`(; gaia_id)`, which is
   the same query [`gaia_plx`](@ref) uses and caches to
   `_gaia_dr3_final/source-<id>.csv`.
+* **`reduce_dr4_transits` replaces the median-and-bootstrap functions** that
+  earlier versions of the [DR4 tutorial](@ref dr4-reduction) asked you
+  to copy into your script. `GaiaDR4AstromObs` given a table from it also fits
+  Gaia's field-of-view offsets and the sub-pixel sinusoid of bright stars, which
+  need [six more variables](@ref dr4-calibration) if you write the
+  observation's `@variables` block yourself. Tables from your own reduction are
+  fitted as before.
 * **`GaiaDR4AstromObs` ingests `scan_pos_angle` in degrees, not radians.** The
   Gaia archive publishes the DR4 scan angle in degrees (the VOTABLE declares
   `unit="deg"`), so a table read straight out of the archive now needs no unit
@@ -624,6 +642,15 @@ now covers RV data, not just astrometry.
   `2log|J|`, i.e. a prior ∝ |J|². The factor of 2 came from a χ²-based reference
   implementation (χ² = −2 ln L), where `−2log|J|` means `+log|J|` in the log
   density. Any fit made with the v8 observable-based prior changes.
+* **`ObsPriorONeil2019` follows the paper more closely (9.1, `feat/oneil-priors`).**
+  See [Observable Based Priors](@ref) in the priors page for the full list. In short:
+  the mean anomaly is unwrapped, m = n(t − tp), where v8/v9.0 used m mod 2π.
+  RVs use the RV Jacobian ∂(V_X,V_Y)/∂(e,P), where v8/v9.0 used the astrometric one.
+  Epochs are weighted by 1/Πσ and astrometric terms by ϖ², as in the paper's eq. for
+  combined data. Gaia DR4, Hipparcos/Tycho Legacy and HST FGS data can now be wrapped.
+  `ONeil2019Prior` combines several observations into the paper's single sum.
+  Fits made with the earlier wrapper change wherever epochs lie more than one orbit
+  from `tp`, and every fit that wraps RVs changes.
 * **`generate_from_params` on an `ObsPriorONeil2019` returns the wrapper**, not
   the bare inner likelihood. Unwrapping produced a different model — no Jacobian,
   and `obspri_<name>` renamed to `<name>` — so a chain fitted to the replicate

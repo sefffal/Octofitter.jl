@@ -1,14 +1,73 @@
-# [Hipparcos IAD](@id fit-hipparcos)
+# [Hipparcos and Tycho-2](@id fit-hipparcos)
 
-This tutorial explains how to model Hipparcos intermediate astrometric data (IAD) with
-[`HipparcosIADObs`](@ref). The first example reproduces the catalog values of position,
-parallax, and proper motion. The second uses Hipparcos to constrain the mass of a directly
-imaged planet.
+The Hipparcos satellite measured star positions from late 1989 to 1993. That is 26 years before
+the middle of Gaia DR4, which makes its data valuable for companions on long orbits. There are
+two ways to use it:
 
-You can also model Hipparcos IAD jointly with Gaia and HGCA proper motion anomaly with 
-[`G23HObs`](@ref).
+* **[Together with Gaia DR4](@ref hiptyc)**: use the star's Hipparcos or Tycho-2 *position*,
+  calibrated against Gaia, with [`HipparcosLegacyObs`](@ref) or [`TychoLegacyObs`](@ref).
+* **[On its own](@ref hipparcos-iad)**: model the individual Hipparcos measurements, the
+  intermediate astrometric data (IAD), with [`HipparcosIADObs`](@ref).
 
-## The frame offset block
+Don't use both for the same star in one model. They contain the same measurements.
+
+## [An early position to go with Gaia DR4](@id hiptyc)
+
+Hipparcos and Gaia do not share one reference frame, and some of the published errors are too small.
+Compared directly, a Hipparcos and a Gaia position would show motion that is not there. The
+**HipTyc Catalogue** (v0.5, [doi:10.5281/zenodo.25732223](https://doi.org/10.5281/zenodo.25732223),
+CC BY-NC 4.0) corrects for this. For 117,955 Hipparcos and 2.5 million Tycho-2 entries it gives
+the frame correction at the star's position, and calibrated errors, against Gaia DR4.
+
+Octofitter downloads the catalogue the first time you use it, and looks your star up. Reading the
+files needs the Parquet2 package (`pkg> add Parquet2`):
+
+```julia
+using Octofitter, Parquet2
+hip_obs = HipparcosLegacyObs(16537; target=A, blends=(b,), ref=Barycentre)   # ϵ Eridani
+```
+
+The Hipparcos position is not the best choice for every star. [`hiptyc_row`](@ref) returns the
+star's catalogue row, and its column `early_epoch_use` says which measurement to use:
+
+| `early_epoch_use` | Meaning | Observation |
+|---|---|---|
+| `"hipparcos"` | Hipparcos published a standard single-star solution | [`HipparcosLegacyObs`](@ref) |
+| `"tycho2"` | It did not, for instance because it saw the star accelerate; use the Tycho-2 position | [`TychoLegacyObs`](@ref) |
+| `"none"` | Neither is usable | |
+
+[`legacy_early_epoch_obs`](@ref) follows that advice for you:
+
+```julia
+early_obs = legacy_early_epoch_obs(51658; target=A, blends=(B,), ref=Barycentre)   # HD 91312
+```
+
+!!! note "The Tycho-2 files are large"
+    The Hipparcos file is 120 MB. Tycho-2 needs two more, only downloaded if you use it: the
+    catalogue (1.1 GB) and the *scan design* (730 MB). A Tycho-2 position is an average over every
+    time the satellite's star mapper crossed the star, and the scan design lists those crossings
+    so that the model can be averaged in the same way.
+
+For a star that is only in Tycho-2, use its identifier: `TychoLegacyObs("2752-964-1"; target=A)`.
+If you keep your own copies of the files, all of these functions take their paths as keywords.
+Please cite the catalogue, and state its version.
+
+The system block needs a [full absolute frame](@ref dr4-absolute). For a complete model, see
+[Fit RV, Gaia DR4, and Hipparcos](@ref fit-rv-dr4).
+
+!!! warning "Gaia must enter only once"
+    HipTyc also lists the long-term proper motion between Hipparcos and Gaia, and its
+    difference from Gaia's own. Those columns contain Gaia's catalogue solution, so do not
+    combine them with Gaia epoch astrometry. The two observations above read only the
+    Hipparcos or Tycho-2 side.
+
+## [Hipparcos on its own](@id hipparcos-iad)
+
+The rest of this page models the individual Hipparcos measurements. The first example
+reproduces the catalog values of position, parallax, and proper motion. The second uses
+Hipparcos to constrain the mass of a directly imaged planet.
+
+### The frame offset block
 
 Hipparcos IAD fits allow you to specify variables for the 5 parameter solutions. This lets you marginalize over Hipparcos IAD reference frame systematics if you're combining this data with other absolute astrometry. If you only have Hipparcos IAD absolute astrometry, you can just set these to zero or forward the system reference frame ones (like `plx`):
 
@@ -21,7 +80,7 @@ Hipparcos IAD fits allow you to specify variables for the 5 parameter solutions.
 | `hip_iad_jitter` | excess per-transit dispersion, added in quadrature | `~ LogUniform(0.001, 100)` |
 
 
-## Reproduce Catalog Values
+### Reproduce Catalog Values
 
 This is the so-called "Nielsen" test from Nielsen et al (2020) and shown in the Orbitize! docs. It re-fits the IAD to get back the original Hipparcos 5-parameter solution as a test.
 
@@ -131,13 +190,12 @@ HIP 21547's published five-parameter solution to well within 1σ on all five:
 | `iad_pmra` [mas/yr] | 44.21 ± 0.33 | 44.22 ± 0.34 |
 | `iad_pmdec` [mas/yr] | −64.39 ± 0.26 | −64.39 ± 0.27 |
 
-!!! note 
+!!! note
     `HipparcosIADObs` defaults to `recalibrate=false`, so it reproduces the
-    published catalog data as-is. `G23HObs` applies the Brandt, Michalik & Brandt shift
-    (+0.140 mas on the residuals, 2.25 mas of extra dispersion) unconditionally; pass
-    `recalibrate=true` here to match its `:iad_hip` channel exactly.
+    published catalog data as-is. `recalibrate=true` applies the recalibration of
+    Brandt, Michalik & Brandt (+0.140 mas on the residuals, 2.25 mas of extra dispersion).
 
-## Constrain Planet Mass
+### Constrain Planet Mass
 
 We now allow the planet to have a non-zero mass and a free orbit. We start by specifying
 relative astrometry data on the planet, collated by Jason Wang and co. on
@@ -248,6 +306,6 @@ println("b mass [Mjup]: ", round.(quantile(mass_mjup, (0.16, 0.5, 0.84)), digits
 
 ## See Also
 
-- [Joint Gaia-Hipparcos (G23H)](@ref fit-g23h) — the same abscissae as one channel of a
-  joint Gaia + Hipparcos fit.
-- [Proper Motion Anomaly](@ref fit-pma) — HGCA-style proper motion anomaly.
+- [Gaia DR4 Epoch Astrometry](@ref fit-dr4)
+- [Fit RV, Gaia DR4, and Hipparcos](@ref fit-rv-dr4)
+- [Astrometry, Gaia DR4, and RV](@ref astrom-dr4-rv)

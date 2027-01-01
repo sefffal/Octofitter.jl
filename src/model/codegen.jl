@@ -41,7 +41,8 @@
 function _emit_namespace(tag::Symbol, priors::Priors, derived::Derived,
                          i::Base.RefValue{Int}, bindings::Vector;
                          derived_keys=collect(keys(derived.variables)),
-                         preexisting::Vector{Symbol}=Symbol[])
+                         preexisting::Vector{Symbol}=Symbol[],
+                         owner::Union{Nothing,Symbol}=nothing)
     prior_exprs = Expr[]
     for key in keys(priors.priors)
         d = priors.priors[key]
@@ -77,13 +78,19 @@ function _emit_namespace(tag::Symbol, priors::Priors, derived::Derived,
         # Everything already in this namespace is in scope, in order.
         avail = unique(vcat(preexisting, prior_keys, derived_keys[1:j-1]))
         prev = Symbol(tag, j - 1)
+        # Shows up as the "file" of this expression's frame in a stack trace,
+        # so an error in a user's expression names the variable. Costs nothing
+        # at run time. (Built by hand: a quoted block would add a line number
+        # node of its own, pointing here, after this one.)
+        named_expr = Expr(:block, LineNumberNode(1, Symbol(_VARIABLE_FILE_PREFIX,
+            isnothing(owner) ? "" : "$owner.", key)), expr)
         push!(steps, :(
             $(Symbol(tag, j)) = let _prev = $prev
                 (; _prev..., $key = let
                     $(captured...)
                     $(bindings...)
                     $((:($k = _prev.$k) for k in avail)...)
-                    $expr
+                    $named_expr
                 end)
             end
         ))
@@ -135,7 +142,8 @@ function arr2nt_expr(sys::System)
     node_blocks = Expr[]
     for n in sys.nodes
         tag = _nstag(n.name)
-        p, s = _emit_namespace(tag, n.priors, n.derived, i, Any[:(system = $sysvar)])
+        p, s = _emit_namespace(tag, n.priors, n.derived, i, Any[:(system = $sysvar)];
+            owner=n.name)
         push!(node_blocks, :($(n.name) = $(_namespace_block(tag, p, s))))
     end
 
@@ -158,7 +166,8 @@ function arr2nt_expr(sys::System)
     for o in sys.observations
         hasproperty(o, :priors) || continue
         tag = _nstag(Symbol(normalizename(likelihoodname(o))))
-        p, s = _emit_namespace(tag, o.priors, o.derived, i, Any[:(system = $sysfull)])
+        p, s = _emit_namespace(tag, o.priors, o.derived, i, Any[:(system = $sysfull)];
+            owner=normalizename(likelihoodname(o)))
         (isempty(p) && isempty(s)) && continue
         push!(obs_blocks, :($(normalizename(likelihoodname(o))) =
             $(_namespace_block(tag, p, s))))
@@ -680,7 +689,11 @@ function make_ln_like(sys::System, θ_example=nothing; include_priors::Bool=true
         # get it through the context so their own `@alloc` scratch shares one
         # arena rather than falling back to the default buffer's 1 MB slab.
         buf = $_scratch_buffer($(Val(slab)))
-        return @no_escape buf begin
+        # `@no_escape` does not restore the arena when its body throws, and a
+        # rejected proposal must not leak its trajectory into the next one.
+        checkpoint = $(Bumper.checkpoint_save)(buf)
+        return try
+        @no_escape buf begin
             # One trajectory for the whole model. Its columns come from the
             # bump allocator through PlanetOrbits' caller-allocated
             # constructor, so the column *set* stays PlanetOrbits' business —
@@ -703,6 +716,10 @@ function make_ln_like(sys::System, θ_example=nothing; include_priors::Bool=true
             $(calls...)
             $(Symbol(:ll, j))
         end
+        catch
+            $(Bumper.checkpoint_restore!)(checkpoint)
+            rethrow()
+        end
     end))
 
     return GeneratedLnLike(build, evaluate)
@@ -715,12 +732,11 @@ The compiled log-likelihood: `build` maps parameters to a
 `PlanetOrbits.System`, `evaluate` solves it once and sums every
 observation's contribution.
 
-Two layers, deliberately. Orbit construction can fail on a proposal the
-priors admit but the elements do not (`e == 1` exactly, a non-positive `a`
-out of a derived expression), and Bumper's `@no_escape` is not
-exception-safe — a throw inside it would leak the bump buffer. Catching
-around construction only, *outside* the block, is also what keeps `posys`
-concretely typed: the catch branch returns rather than falling through.
+Two layers, deliberately, so that the system can be built without evaluating
+anything. Either can fail on a proposal the priors admit but the model does not
+(`e == 1` exactly, a non-positive `a` out of a derived expression). Calling the
+object scores such a proposal -Inf and records it; any other exception
+propagates. See `_reject_or_rethrow`. `build` and `evaluate` themselves throw.
 
 Both halves are kept as fields rather than closed over so a model can be
 inspected: `Base.remove_linenums!(m.evaluate.body)` for the generated code.
@@ -730,49 +746,23 @@ struct GeneratedLnLike{B,E}
     evaluate::E
 end
 
-"""
-    _is_domain_failure(err) -> Bool
-
-Whether a failure to build the orbital system is a property of *this* proposal
-rather than of the model.
-
-The distinction matters because the two want opposite handling. A domain
-failure is routine and expected: a sampler that explores the whole prior — and
-a parallel-tempering scheme's hot chains most of all — will reach parameters
-that are simply not orbits. `e == 1` exactly; a mass that overflows to `Inf`
-because the inverse of a bounded-below transform is `lower + exp(y)` and `y`
-got large; a derived `a` that came out negative. The density there is zero, the
-proposal is rejected, and that is the sampler working, not misbehaving. Warning
-about it produces a page of stack trace in the middle of an otherwise healthy
-run — the thing users see in the tutorials — and warns about nothing they can
-act on.
-
-Anything else is a model or code defect, is true of *every* draw rather than
-this one, and stays loud.
-
-`PlanetOrbits.OrbitDomainError` is thrown deliberately for exactly this class;
-`DomainError` is included because it is Base's name for the same thing (`√` of
-a negative derived quantity, `acos` outside [-1, 1]).
-"""
-_is_domain_failure(err) = err isa PlanetOrbits.OrbitDomainError || err isa DomainError
-
 function (f::GeneratedLnLike)(system::System, θ)
     T = _system_number_type(θ)
+    # Each `catch` returns rather than falling through, which keeps `posys`
+    # concretely typed.
     posys = try
         f.build(θ)
     catch err
-        err isa InterruptException && rethrow()
-        if _is_domain_failure(err)
-            # Zero density, quietly. `@debug` keeps it reachable with
-            # `ENV["JULIA_DEBUG"] = "Octofitter"` when a model returns -Inf
-            # everywhere and you need to know why.
-            @debug "Parameters outside the domain where the orbits are defined; scoring -Inf" exception = (err, catch_backtrace())
-        else
-            @warn "Failed to construct the orbital system from these parameters" exception = (err, catch_backtrace()) maxlog = 1
-        end
+        _reject_or_rethrow(:orbits, err;
+            domain=_is_domain_failure(err) || _is_zero_parallax(err, θ))
         return convert(T, -Inf)
     end
-    return f.evaluate(system, θ, posys)::T
+    return try
+        f.evaluate(system, θ, posys)::T
+    catch err
+        _reject_or_rethrow(:likelihood, err)
+        convert(T, -Inf)
+    end
 end
 
 # Helper for determining the number type to use in a likelihood function.

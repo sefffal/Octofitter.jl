@@ -28,7 +28,7 @@ subsystem or a blended subset.
 A `variables=` block whose absolute frame is parameterized by an anchor
 source's catalogue solution rather than by the barycentre's — the
 parameterization several Gaia sources on one frame need. See
-[Anchoring the frame to a source](@ref g23h-anchored).
+[Anchoring the frame to the star](@ref dr4-anchored).
 
 ```@docs
 AnchoredFrame
@@ -52,9 +52,21 @@ RadialVelocityObs
 MarginalizedRVObs
 PhotometryObs
 GaiaDR4AstromObs
+reduce_dr4_transits
+dr4_fov_offset_prior
 G23HObs
 HGCAObs
 HipparcosIADObs
+HipparcosLegacyObs
+TychoLegacyObs
+tycho_scan_passes
+legacy_early_epoch_obs
+hiptyc_row
+tycho_scan_design
+hipparcos_operator
+Octofitter.hipparcos_iad
+FGSEpochAstromObs
+fgs_gls_fit
 ```
 
 These four live in the two unregistered subpackages, which `make.jl` loads so
@@ -73,6 +85,7 @@ KernelPhases
 
 ```@docs
 ObsPriorONeil2019
+ONeil2019Prior
 OrbitOrderPrior
 NonCrossingPrior
 LimitClosestApproachAUPrior
@@ -92,6 +105,9 @@ octofit_pigeons
 Octofitter.CorrectionReport
 Octofitter.CorrectionDecision
 Octofitter.ObsImpact
+Octofitter.correction_impact
+Octofitter.has_correction_impact
+Octofitter.reduced_lighttime_free
 Octofitter.recheck_corrections
 ```
 
@@ -222,6 +238,7 @@ frame_offset_alongscan
 Octofitter.gp_condition
 Octofitter.gp_ln_like
 Octofitter.gp_predict
+Octofitter.gp_direct_ln_like
 ```
 
 ## Retired names

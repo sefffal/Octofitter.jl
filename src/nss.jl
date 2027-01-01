@@ -100,8 +100,18 @@ export query_nss
 # NSS → Octofitter parameter mapping
 # ──────────────────────────────────────────────────────────────────────
 
-# NSS periastron reference epoch: JD = t_periastron + 2457389.0 (DR3 reference)
+# `t_periastron` counts days from the release's own reference epoch: J2016.0 in
+# DR3, J2017.5 in DR4. The archive's column descriptions do not say so; for 397
+# eccentric orbits solved in both releases, these two epochs bring the periastron
+# times together (median difference 1.7 d, against 57 d with J2016.0 for both).
 const _NSS_DR3_T_PERIASTRON_REF_JD = 2457389.0
+const _NSS_DR4_T_PERIASTRON_REF_JD = 2457936.875
+
+# DR4 renamed DR3's `nss_solution_type` to `solution_type`, which is what tells a
+# row's release. A hand-written solution with neither is read as DR3.
+_nss_t_periastron_ref_jd(sol) =
+    hasproperty(sol, :solution_type) && !hasproperty(sol, :nss_solution_type) ?
+    _NSS_DR4_T_PERIASTRON_REF_JD : _NSS_DR3_T_PERIASTRON_REF_JD
 
 """
     nss_to_starting_point(nss_sol, model; body=:b)
@@ -203,7 +213,7 @@ function nss_to_starting_point(nss_sol, model; body=:b)
     # the optimizer find a good θ.
     nss_tp_mjd = nothing
     if hasproperty(nss_sol, :t_periastron) && !ismissing(nss_sol.t_periastron) && !isnothing(nss_sol.t_periastron)
-        nss_tp_jd = Float64(nss_sol.t_periastron) + _NSS_DR3_T_PERIASTRON_REF_JD
+        nss_tp_jd = Float64(nss_sol.t_periastron) + _nss_t_periastron_ref_jd(nss_sol)
         nss_tp_mjd = jd2mjd(nss_tp_jd)
     end
 
@@ -420,7 +430,7 @@ function nss_to_model_chain(nss_sol; plx=nothing, gaia_id=nothing, N=10_000)
     # Convert tp to MJD
     tp_mjd = nothing
     if !isnothing(tp_val)
-        tp_mjd = jd2mjd(tp_val + _NSS_DR3_T_PERIASTRON_REF_JD)
+        tp_mjd = jd2mjd(tp_val + _nss_t_periastron_ref_jd(nss_sol))
     end
 
     # Derive total system mass from NSS period + TI constants + parallax

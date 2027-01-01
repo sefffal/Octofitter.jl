@@ -55,6 +55,73 @@ end
     rm(fname)
 end
 
+# Names the LaTeX spelling of a column title cannot tell apart, or cannot be
+# read back from (#62).
+const AWKWARD_NAMES = [:gp_η₁, :gp_η₂, :gp_η_1, :gp_η₁_HARPS, :gp_η_2_HARPS, :α₁₂, :β₀,
+    :σ², :ω, :Ω, :ϖ, :θ_x_1, :b_τ, :B_τ, :b_mass, :B_mass, :jitter_1, :Γ₁_λ₂,
+    :M★, :x′, :Δα✱, :β_0,
+    :HARPS_long_instrument_name_whose_title_overflows_one_FITS_card_gp_η₁]
+
+@testset "FITS chain: Unicode names come back exactly" begin
+    names_in = AWKWARD_NAMES
+    n = length(names_in)
+    chn = Chains(randn(Random.Xoshiro(8), 9, n, 2), names_in,
+        Dict(:internals => [:gp_η₂, :gp_η_1]))
+    fname = tempname() * ".fits"
+    Octofitter.savechain(fname, chn)
+    loaded = Octofitter.loadchain(fname)
+    @test Set(names(loaded)) == Set(names_in)
+    for nm in names_in
+        @test collect(loaded[nm]) == collect(chn[nm])
+    end
+    @test Set(names(loaded, :internals)) == Set([:gp_η₂, :gp_η_1])
+    # Saving what was loaded changes nothing further.
+    Octofitter.savechain(fname, loaded)
+    @test Set(names(Octofitter.loadchain(fname))) == Set(names_in)
+    rm(fname)
+end
+
+@testset "FITS chain: a pre-9.2 file's subscripts are repaired from the model" begin
+    A = Octofitter.Body(name="A", variables=@variables begin mass = 1.0 end)
+    b = Octofitter.Body(name="b", about=A, variables=@variables begin
+        mass = 1mjup
+        a ~ Uniform(1, 2); e = 0.1; i = 0.5; ω = 0.1; Ω = 0.2; tp = 55000.0
+    end)
+    rv = Octofitter.RadialVelocityObs(
+        Table(epoch=[57000.0, 57100.0], rv=[1.0, 2.0], σ_rv=[1.0, 1.0]);
+        target=A, ref=Barycentre, name="HARPS",
+        variables=@variables begin
+            gp_η₁ ~ LogUniform(1, 100)
+            gp_η₂ ~ LogUniform(1, 100)
+            β_1 ~ Uniform(0, 1)
+            derived_η₃ = gp_η₁ * 2
+        end)
+    sys = Octofitter.System(name="gpnames", bodies=[A, b], observations=(rv,),
+        variables=@variables begin plx = 50.0 end)
+    model = Octofitter.LogDensityModel(sys, verbosity=0)
+    chain = io_test_chain(model, 6)
+
+    # What v9.1 wrote: LaTeX titles, a format stamp, and no table of names.
+    fname = tempname() * ".fits"
+    tbl = Table(chain)
+    cols = collect(propertynames(tbl))
+    FITS(fname, "w") do fits
+        write(fits, zeros(1, 1), header=FITSHeader(["OCTOFMT"], Any[2], ["octo-chainfmt"]))
+        write(fits, Octofitter._coltitle_serialize.(string.(cols)),
+            Any[collect(getproperty(tbl, c)) for c in cols]; hdutype=FITSIO.TableHDU)
+    end
+    # Without the model the damage cannot be undone, but the file still loads.
+    @test :HARPS_gp_η_1 in names(Octofitter.loadchain(fname))
+    loaded = Octofitter.loadchain(fname; model)
+    @test Set(names(loaded)) == Set(names(chain))
+    for nm in names(chain)
+        @test vec(loaded[nm]) ≈ vec(chain[nm])
+    end
+    @test Octofitter.mcmcchain2result(model, loaded, 3).observations.HARPS.gp_η₁ ≈
+          chain[:HARPS_gp_η₁][3]
+    rm(fname)
+end
+
 @testset "FITS chain: multiple chains, metadata, sections" begin
     chn = Chains(randn(Random.Xoshiro(2), 12, 3, 4), [:x, :loglike, :logpost],
                  Dict(:internals => [:loglike, :logpost]))

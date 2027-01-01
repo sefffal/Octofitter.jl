@@ -415,7 +415,8 @@ export sharepanel
 
 The additive term that carries channel `ch`'s pure-observable model curve
 into this observation's *raw measured* frame under the parameters in `ctx` —
-an RV instrument's zero point plus its trend, evaluated at `epochs`.
+an RV instrument's zero point, its trend and, where the series models it, the
+secular-acceleration drift of the system barycentre — evaluated at `epochs`.
 `nothing` (the default) means the channel needs no additive calibration.
 
 This is the inverse of what [`residuals`](@ref) applies to the data, and the
@@ -576,14 +577,36 @@ plotchannels(obs::RadialVelocityObs) = (
         query=ObservableQuery(PlanetOrbits.radvel, obs.target, obs.ref)),
 )
 
-# The zero point and the trend, which is everything standing between the
-# `radvel` query and the number the spectrograph reported.
+# Everything standing between the `radvel` query and the number the
+# spectrograph reported: the zero point, the trend, and whatever else
+# `_rv_model!` puts into the prediction that the query does not carry — the
+# frame's secular-acceleration drift for a `secular_acceleration=:model` series,
+# and minus the Einstein term when the model was built with `einstein_rv=:off`.
+# The invariant is `radvel query + datacalibration == simulate(obs, ctx)`, at
+# any epoch; a term missing here puts the points off their own curve (#177).
 function datacalibration(obs::RadialVelocityObs, ch::PlotChannel, ctx::ObsContext, epochs)
     ch.name === :rv || return nothing
     T = _system_number_type(ctx.θ_system)
     θ_obs = ctx.θ_obs
     offset = hasproperty(θ_obs, :offset) ? θ_obs.offset : zero(T)
-    return [Float64(offset + obs.trend_function(θ_obs, t)) for t in epochs]
+    cal = [Float64(offset + obs.trend_function(θ_obs, t)) for t in epochs]
+
+    secular = obs.secular_acceleration === :model &&
+              ctx.system.frame isa PlanetOrbits.AbsoluteFrame
+    (isempty(cal) || (ctx.einstein_rv && !secular)) && return cal
+    # `epochs` need not be this observation's own, so the frame has to be
+    # propagated afresh. Its drift depends on neither the propagator nor the
+    # observing geometry, only on whether the light-travel solve ran — which
+    # the context does not record but its trajectory does.
+    lighttime = any(ctx.traj.t_em .!= ctx.traj.epochs)
+    traj = orbitsolve(ctx.system, collect(Float64, epochs); barycentric_lighttime=lighttime)
+    target, reference = ref(ctx, obs.target), ref(ctx, obs.ref)
+    for (i, sol) in enumerate(traj)
+        secular && (cal[i] += _frame_drift_rv(sol, Float64))
+        ctx.einstein_rv || (cal[i] += _kinrv(sol, target, reference) -
+                                      radvel(sol, target, reference))
+    end
+    return cal
 end
 
 function noisemodel(obs::RadialVelocityObs, ctx::ObsContext, epochs)
@@ -636,12 +659,13 @@ function residuals(obs::RadialVelocityObs, ctx::ObsContext)
     sim = simulate(obs, ctx)               # includes the offset and the trend
     ep = collect(Float64, obs.table.epoch)
     ch = first(plotchannels(obs))
-    # Subtract the trend as well as the offset. The `radvel` query the panel
-    # draws its curve from knows nothing about either, so a trended model
-    # whose points kept the trend would not overlay its own curve. v1's
-    # `rvpostplot` subtracted both; `trend_function` now lives on the core
-    # type, so both belong here — and `datacalibration` is the one place that
-    # spells the sum, so an uncalibrated panel adds back exactly this.
+    # Subtract the trend and the secular drift as well as the offset. The
+    # `radvel` query the panel draws its curve from knows nothing about any of
+    # them, so points that kept one would not overlay their own curve. v1's
+    # `rvpostplot` subtracted offset and trend; `trend_function` now lives on
+    # the core type, so all of it belongs here — and `datacalibration` is the
+    # one place that spells the sum, so an uncalibrated panel adds back exactly
+    # this.
     cal = _calibration(obs, ch, ctx, ep)
     out = (; epoch=ep, data=collect(obs.table.rv .- cal),
         model=collect(sim.rv_model .- cal),
@@ -917,7 +941,8 @@ every panel:
 
   - a draw selection `ii` (default: `N` samples without replacement, seeded,
     so panels agree and reruns reproduce), plus the maximum-a-posteriori
-    draw;
+    draw. `ii` holds flat sample numbers or `CartesianIndex(iteration, chain)`s,
+    so `ii=argmax(chain[:logpost])` and `ii=[argmax(chain[:logpost])]` both work;
   - the rebuilt `PlanetOrbits.System` per draw (`construct_system`);
   - a dense epoch grid `ts` sized per hierarchy row
     (`PlanetOrbits.plot_epochs`), and each draw's trajectory solved over it;
@@ -987,7 +1012,8 @@ function PosteriorSeries(model::LogDensityModel, chain::MCMCChains.Chains;
         rng = Random.Xoshiro(seed)
         ii = sort!(_sb_sample(rng, 1:nsamples, min(N, nsamples); replace=false))
     else
-        ii = collect(Int, ii)
+        ii = ii isa Union{Real,CartesianIndex} ? [_drawindex(chain, ii)] :
+             Int[_drawindex(chain, i) for i in ii]
     end
 
     thetas = mcmcchain2result(model, chain, ii)

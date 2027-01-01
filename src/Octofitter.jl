@@ -68,6 +68,7 @@ include("model/corrections.jl")
 include("model/nodes.jl")
 include("macros.jl")
 include("model/codegen.jl")
+include("model/rejections.jl")
 # After codegen: reuses its `BumpAlloc`, and the names it emits are the ones
 # the code generator agrees to expose (`INTERIM_SYSTEM_VAR`).
 include("model/anchored-frame.jl")
@@ -111,14 +112,21 @@ include("likelihoods/relative-astrometry.jl")
 include("likelihoods/radial-velocity.jl")
 include("likelihoods/photometry.jl")
 include("likelihoods/priors-dynamical.jl")
-# Wraps the likelihoods above, so it comes after both.
-include("likelihoods/prior-observable.jl")
+include("likelihoods/gaia-dr4-transits.jl")
 include("likelihoods/gaia-dr4.jl")
 include("likelihoods/hipparcos-iad.jl")
 include("likelihoods/hipparcos-obs.jl")
+include("likelihoods/hipparcos-legacy.jl")
+include("likelihoods/tycho-legacy.jl")
+include("likelihoods/hiptyc-catalogue.jl")
 include("likelihoods/g23h.jl")
 # `HGCAObs` is a helper constructor over `G23HObs`; it must see it.
 include("likelihoods/hgca-compat.jl")
+# HST FGS epoch astrometry. Uses the `skypath.jl` / `sky-offset.jl` front-ends
+# and the DR3 metadata pulled in by the Gaia likelihoods above.
+include("likelihoods/fgs-pickle.jl")
+# O'Neil 2019 priors dispatch on every likelihood above, so they come last.
+include("likelihoods/prior-observable.jl")
 
 include("logdensitymodel.jl")
 include("chains.jl")
@@ -276,6 +284,8 @@ Place `using AppleAccelerate` at the start of your script to suppress this messa
     # List DataDeps here.
     # These are optional, automatic downloads required for certain
     # functionality.
+    _register_hiptyc_datadeps()
+
     register(DataDep("HGCA_eDR3",
         """
         Dataset: Hipparcos Gaia Catalog of Accelerations

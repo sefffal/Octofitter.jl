@@ -305,6 +305,13 @@ const _AU_PER_YEAR_TO_M_PER_S = PlanetOrbits.au2m / PlanetOrbits.year2sec_julian
 # drift and curvature are the payload (~4.5 m/s/yr for a Barnard-class star,
 # ~3 cm/s/yr for a generic 30 km/s star at 30 pc).
 #
+# `fr.rv` is the right anchor under either setting of `barycentric_lighttime`:
+# PlanetOrbits leaves the radial readout as the coordinate rate ḋ at the
+# emission event (the spectroscopic convention) rather than converting it to
+# an apparent rate the way it does the proper motions, so
+# `frame_rv(ref_epoch) == rv` exactly on both paths and this difference is
+# zero there by construction.
+#
 # Definitionally zero without an absolute frame, and that is not an error: the
 # frame level chooses the physics, exactly as it does everywhere else in
 # PlanetOrbits. The `:auto` correction report is the safety net that tells a
@@ -366,6 +373,10 @@ function _rv_gp_ln_like(obs::RadialVelocityObs, ctx::ObsContext, resid, rv_var, 
     conditioned = true
     try
         gp = @inline obs.gaussian_process(θ_obs)
+        if isempty(obs.held_out_table)
+            ll_direct = gp_direct_ln_like(gp, obs.table.epoch, rv_var, resid, ctx.buf)
+            isnothing(ll_direct) || return convert(T, ll_direct)
+        end
         fx = gp_condition(gp, obs.table.epoch, rv_var)
     catch err
         if err isa DomainError || err isa PosDefException || err isa ArgumentError
@@ -459,6 +470,17 @@ Log-likelihood of `residuals` under the conditioned GP from
 [`gp_condition`](@ref). Defaults to `logpdf`.
 """
 gp_ln_like(fx, residuals) = logpdf(fx, residuals)
+
+"""
+    gp_direct_ln_like(gp, epochs, σ², residuals, buf) -> Real or nothing
+
+Optional shortcut for a backend that can score `residuals` without building the
+conditioned GP: must equal `gp_ln_like(gp_condition(gp, epochs, σ²), residuals)`,
+with `-Inf` for a covariance that is not positive definite. `buf` is the
+model's Bumper arena, for scratch. The default, `nothing`, means "no shortcut",
+and the likelihood goes through [`gp_condition`](@ref) and [`gp_ln_like`](@ref).
+"""
+gp_direct_ln_like(gp, epochs, σ², residuals, buf) = nothing
 
 """
     gp_predict(fx, residuals, epochs) -> (mean, var)

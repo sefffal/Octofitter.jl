@@ -72,16 +72,27 @@ end
 # method rather than clobbering `Base.haskey` for Dicts/NamedTuples.
 Base.haskey(chain::MCMCChains.Chains, key) = key ∈ names(chain)
 
+# The flat sample number a caller means by `i`, counting down each chain in
+# turn. `chain[:logpost]` is an (iterations × chains) matrix, so
+# `argmax(chain[:logpost])` — the natural way to ask for the best sample — is a
+# `CartesianIndex`, not a number (#78).
+_drawindex(chain, i::Real) = Int(i)
+_drawindex(chain, i::CartesianIndex) =
+    LinearIndices((size(chain, 1), size(chain, 3)))[i]
+
 """
     mcmcchain2result(model, chain, ii=(:))
 
 The inverse of [`result2mcmcchain`](@ref): rebuild the nested parameter
-NamedTuple(s) for the requested sample index (or all of them).
+NamedTuple(s) for the requested sample index (or all of them). A sample is a
+flat sample number or a `CartesianIndex(iteration, chain)`.
 """
 function mcmcchain2result(model, chain, ii=(:))
+    ii isa CartesianIndex && (ii = _drawindex(chain, ii))
     # A template sample tells us the shape: which names exist in each
     # namespace, and which of them are vector-valued.
-    template = model.arr2nt(collect(model.sample_priors(Random.default_rng())))
+    template = model.arr2nt(collect(
+        _draw_in_domain(Random.default_rng(), model.sample_priors, model.arr2nt)))
 
     # (owner-or-nothing, variable name, chain column(s))
     plan = Tuple{Union{Nothing,Symbol},Symbol,Vector{Symbol}}[]
@@ -156,7 +167,7 @@ the same way a likelihood does:
     raoff.(traj, :b, :A)
 """
 construct_system(model, θ::NamedTuple) = _build_po_system(model.system, θ)
-construct_system(model, chain::Chains, i::Number) =
+construct_system(model, chain::Chains, i::Union{Number,CartesianIndex}) =
     construct_system(model, mcmcchain2result(model, chain, i))
 construct_system(model, chain::Chains, ii=(:)) =
     map(θ -> construct_system(model, θ), mcmcchain2result(model, chain, ii))

@@ -11,7 +11,8 @@
 # AbstractGPs needs nothing: core's defaults *are* the AbstractGPs shape
 # (`gp(x, σ²)` then `logpdf`), which is plain duck typing and pulls in no
 # package. Only Celerite, whose API is imperative — factorize into the GP
-# object, then ask it for a likelihood — needs methods.
+# object, then ask it for a likelihood — needs methods. It also takes the
+# optional `gp_direct_ln_like` shortcut.
 # ---------------------------------------------------
 
 # `compute!` takes the *standard deviation* per point (it squares internally),
@@ -24,6 +25,15 @@ end
 
 Octofitter.gp_ln_like(gp::Celerite.CeleriteGP, residuals) =
     Celerite.log_likelihood(gp, collect(residuals))
+
+# The sampling path: one allocation-free pass in the model's own arena, instead of
+# a factorization plus two sweeps on the heap. That is hundreds of allocations per
+# instrument per sample, and a threaded sampler making them collects constantly.
+# Julia before 1.13 can corrupt its heap when threads collect back to back
+# (JuliaLang/julia#62627), the likely cause of the crashes in Octofitter#178.
+Octofitter.gp_direct_ln_like(gp::Celerite.CeleriteGP{Float64}, epochs::AbstractVector{Float64},
+                             σ²::AbstractVector{Float64}, residuals::AbstractVector{Float64}, buf) =
+    Celerite.log_likelihood(gp.kernel, epochs, σ², residuals, buf)
 
 # v1 called this as `Main.Celerite.predict`, which resolves only if the user
 # happens to have a `Celerite` binding in `Main` — i.e. the cross-validation

@@ -411,15 +411,13 @@ octoplot(model, chain; ndraws=1)
 nothing # hide
 ```
 
-To choose *which* draw, either slice the chain or build the series yourself:
+To choose *which* draws, pass their sample numbers as `ii=`, or slice the chain:
 
 ```@example 1
-i_map = argmax(chain[:logpost][:])          # the maximum-posterior sample
+i_map = argmax(chain[:logpost])             # the maximum-posterior sample
+octoplot(model, chain; ii=[i_map])
 
-octoplot(model, chain[i_map:i_map, :, :])   # by slicing
-
-series_map = Octofitter.PosteriorSeries(model, chain; ii=[i_map])
-octoplot(series_map)                        # by building the series
+octoplot(model, chain[42:42, :, :])         # by slicing
 nothing # hide
 ```
 
@@ -561,11 +559,9 @@ one per hierarchy row for separations and angles, and the host body against the
 system barycentre for reflex quantities like `radvel` and `pmra`.
 
 !!! note "Not every observation type has plot channels yet"
-    `RelAstromObs`, `RadialVelocityObs`, `MarginalizedRVObs` and `GaiaDR4AstromObs`
-    declare plot channels and appear in `octoplot`. `ImageObs`, `InterferometryObs`,
-    `PhotometryObs`, `G23HObs` and `HipparcosIADObs` do not yet: `octoplot` still
-    draws the orbits, but those observations' data are not overlaid. This is a gap in
-    the plotting layer rather than a deliberate omission.
+    `FGSEpochAstromObs`, `HipparcosLegacyObs` and `TychoLegacyObs` do not: `octoplot`
+    still draws the orbits, but those observations' data are not overlaid. This is a gap
+    in the plotting layer rather than a deliberate omission.
 
 ## One panel per instrument — except where sharing is honest
 
@@ -582,7 +578,8 @@ of them:
 * **Radial velocity does not.** An instrument zero point is a free parameter of order
   the data range and moves visibly between draws. Each spectrograph gets its own
   panel, its measurements are drawn **exactly as reported**, and each draw's model
-  curve carries that draw's own offset and trend. The data stay put; the curves move.
+  curve carries that draw's own offset and trend, plus the secular acceleration if
+  that instrument models it. The data stay put; the curves move.
   That is the only way a posterior cloud and a dataset can share a panel without
   misrepresenting one of them.
 

@@ -50,6 +50,11 @@ Octofitter.checkchain(model, chain)              # errors on a mismatch
 Octofitter.checkchain(model, chain; strict=false) # warns instead
 ```
 
+!!! note "Unicode parameter names in older files"
+    Files saved before Octofitter v9.2 lose Unicode subscripts: `gp_η₁` loads as
+    `gp_η_1`, and plots then cannot find it. Passing `model=` restores the model's
+    own spelling. Files saved from v9.2 on keep every name exactly.
+
 !!! note "Loading chains written by Octofitter v8 or earlier"
     They load, with a warning. Their samples are unchanged, but their **column names**
     follow the older model surface: an observation attached to a companion was named

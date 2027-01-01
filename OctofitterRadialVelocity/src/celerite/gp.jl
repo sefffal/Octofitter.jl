@@ -1,6 +1,12 @@
 # Translating DFM's python version:
 include("terms.jl")
 
+# Placeholders for a GP that has not been factorized. Shared, because a GP is
+# built for every likelihood call: `compute!` replaces them, never resizes or
+# writes to them.
+const _NO_VECTOR = Float64[]
+const _NO_MATRIX = zeros(Float64, 0, 0)
+
 mutable struct CeleriteGP{T,TTerm}
   kernel::TTerm
   computed::Bool
@@ -14,7 +20,7 @@ mutable struct CeleriteGP{T,TTerm}
   n::Int
   J::Int
   function CeleriteGP(kernel::Term{T}) where T
-    new{T,typeof(kernel)}(kernel, false, zeros(Float64, 0), zeros(Float64, 0, 0), zeros(Float64, 0, 0), zeros(Float64, 0, 0), zeros(Float64, 0), zeros(Float64, 0), 0.0, 0, 0)
+    new{T,typeof(kernel)}(kernel, false, _NO_VECTOR, _NO_MATRIX, _NO_MATRIX, _NO_MATRIX, _NO_VECTOR, _NO_VECTOR, 0.0, 0, 0)
   end
 end
 
@@ -451,7 +457,7 @@ function apply_inverse(gp::CeleriteGP, y)
   f = zeros(Float64, gp.J)
   for n = 2:N
     f .= @views gp.phi[:, n-1] .* (f .+ gp.W[:, n-1] .* z[n-1])
-    z[n] = (y[n] - dot(gp.up[:, n], f)) / gp.D[n]
+    z[n] = @views (y[n] - dot(gp.up[:, n], f)) / gp.D[n]
   end
   # The following solves L^T.z = y for z:
   y = copy(z)
@@ -597,6 +603,125 @@ function log_likelihood(gp::CeleriteGP, y)
     nll = nll + alpha[i] * y[i]
   end
   return -0.5 * nll
+end
+
+"""
+    log_likelihood(kernel::Term, x, var, y, buf) -> Float64
+
+The same quantity as `compute!(gp, x, sqrt.(var))` followed by
+`log_likelihood(gp, y)`, in one forward pass that keeps only the current row of
+the factorization. All scratch comes from the Bumper buffer `buf`, so for the
+terms defined here it performs no garbage-collected allocation.
+
+`log_likelihood(gp, y)` solves for `K⁻¹y`, which needs every row of the factor
+for the backward sweep. The likelihood only needs `yᵀK⁻¹y = |L⁻¹y|²`, and the
+forward sweep alone gives that.
+
+`compute!` throws a `DomainError` when the covariance is not positive definite;
+this returns `-Inf`.
+"""
+function log_likelihood(kernel::Term, x::AbstractVector{Float64},
+                        var::AbstractVector{Float64}, y::AbstractVector{Float64}, buf)
+  N = length(x)
+  length(var) == length(y) == N || throw(DimensionMismatch(
+    "epochs, variances and residuals must have equal lengths"))
+  N == 0 && return 0.0
+  nr, nc = _coefficient_bounds(kernel)
+  logdet = 0.0
+  chi2 = 0.0
+  posdef = true
+  @no_escape buf begin
+    a_real = @alloc(Float64, nr); c_real = @alloc(Float64, nr)
+    a_comp = @alloc(Float64, nc); b_comp = @alloc(Float64, nc)
+    c_comp = @alloc(Float64, nc); d_comp = @alloc(Float64, nc)
+    J_real, J_comp = _put_coefficients!(
+      (a_real, c_real, a_comp, b_comp, c_comp, d_comp), 0, 0, kernel)
+    J = J_real + 2 * J_comp
+    cd = @alloc(Float64, J_comp)
+    sd = @alloc(Float64, J_comp)
+    phi = @alloc(Float64, J)
+    u = @alloc(Float64, J)
+    X = @alloc(Float64, J)
+    f = @alloc(Float64, J)
+    S = @alloc(Float64, J, J)
+    a_sum = 0.0
+    for j in 1:J_real
+      a_sum += a_real[j]
+    end
+    for j in 1:J_comp
+      a_sum += a_comp[j]
+      cd[j] = cos(d_comp[j] * x[1])
+      sd[j] = sin(d_comp[j] * x[1])
+    end
+    fill!(S, 0.0)
+    fill!(f, 0.0)
+    fill!(X, 0.0)
+    z = 0.0
+    for n in 1:N
+      if n > 1
+        # Advance from row n-1: X, z still hold that row's values.
+        dx = x[n] - x[n-1]
+        for j in 1:J_real
+          phi[j] = exp(-c_real[j] * dx)
+        end
+        for j in 1:J_comp
+          phi[J_real+2*j-1] = phi[J_real+2*j] = exp(-c_comp[j] * dx)
+          cdtmp = cd[j]
+          dcd = cos(d_comp[j] * dx)
+          dsd = sin(d_comp[j] * dx)
+          cd[j] = cdtmp * dcd - sd[j] * dsd
+          sd[j] = sd[j] * dcd + cdtmp * dsd
+        end
+        for j in 1:J
+          f[j] = phi[j] * (f[j] + X[j] * z)
+          for k in 1:j
+            S[k, j] = phi[j] * phi[k] * (S[k, j] + X[j] * X[k])
+          end
+        end
+      end
+      for j in 1:J_real
+        u[j] = a_real[j]
+        X[j] = 1.0
+      end
+      for j in 1:J_comp
+        u[J_real+2*j-1] = a_comp[j] * cd[j] + b_comp[j] * sd[j]
+        u[J_real+2*j] = a_comp[j] * sd[j] - b_comp[j] * cd[j]
+        X[J_real+2*j-1] = cd[j]
+        X[J_real+2*j] = sd[j]
+      end
+      Dn = 0.0
+      for j in 1:J
+        uj = u[j]
+        Xj = X[j]
+        for k in 1:j-1
+          tmp = uj * S[k, j]
+          Dn += u[k] * tmp
+          Xj -= u[k] * S[k, j]
+          X[k] -= tmp
+        end
+        tmp = uj * S[j, j]
+        Dn += 0.5 * uj * tmp
+        X[j] = Xj - tmp
+      end
+      D2 = var[n] + a_sum - 2.0 * Dn
+      if D2 < 0
+        posdef = false
+        break
+      end
+      D = sqrt(D2)
+      uf = 0.0
+      for j in 1:J
+        X[j] /= D
+        uf += u[j] * f[j]
+      end
+      z = (y[n] - uf) / D
+      logdet += log(D2)
+      chi2 += z * z
+    end
+    nothing
+  end
+  posdef || return -Inf
+  return -0.5 * (logdet + N * log(2 * pi) + chi2)
 end
 
 function full_solve(t::Vector, y0::Vector, aj::Vector, bj::Vector, cj::Vector, dj::Vector, yerr::Vector)

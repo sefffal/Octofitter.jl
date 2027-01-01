@@ -509,6 +509,43 @@ end
     @test off.dz ≈ PlanetOrbits.posz(sol, :A, bary)
     # A `Body` model node and its name are the same anchor.
     @test anchor_offsets(posys, A, REF_EP).pmra == off.pmra
+
+    # --- the secant window ---------------------------------------------------
+    t1, t2 = REF_EP - 9000.0, REF_EP + 500.0
+    sec = anchor_offsets(posys, :A, REF_EP; window=(t1, t2))
+    s1, s2 = orbitsolve(posys, t1), orbitsolve(posys, t2)
+    Δt = (t2 - t1) / Octofitter.julian_year
+    μα = (PlanetOrbits.raoff(s2, :A, bary) - PlanetOrbits.raoff(s1, :A, bary)) / Δt
+    μδ = (PlanetOrbits.decoff(s2, :A, bary) - PlanetOrbits.decoff(s1, :A, bary)) / Δt
+    @test sec.pmra ≈ μα
+    @test sec.pmdec ≈ μδ
+    # The offsets come off the secant LINE at `epoch`, not off the curve: a
+    # line has one slope everywhere, and mixing the curve's offset with the
+    # chord's rate would describe no single straight motion.
+    τ = (REF_EP - t1) / Octofitter.julian_year
+    @test sec.ra_cosdec ≈ PlanetOrbits.raoff(s1, :A, bary) + μα * τ
+    @test sec.dec ≈ PlanetOrbits.decoff(s1, :A, bary) + μδ * τ
+    # rv and dz are not part of the degeneracy the window addresses, so the
+    # window must not touch them.
+    @test sec.rv == off.rv
+    @test sec.dz == off.dz
+
+    # The point of the secant: at a period far shorter than the window, the
+    # instantaneous reflex PM diverges as 2πα/P while the secant goes to zero,
+    # which is what keeps the short-period corner inside an anchored prior box.
+    short = PlanetOrbits.System(
+        (PlanetOrbits.Body(mass=1.29, name=:A), PlanetOrbits.Body(mass=0.01, name=:b)),
+        (PlanetOrbits.Orbit(PlanetOrbits.Body(mass=0.01, name=:b);
+            about=PlanetOrbits.Body(mass=1.29, name=:A),
+            P=10.0, e=0.0, i=0.6, ω=0.2, Ω=1.0, tp=REF_EP),); plx=CATALOG.plx)
+    inst_s = anchor_offsets(short, :A, REF_EP)
+    sec_s = anchor_offsets(short, :A, REF_EP; window=(t1, t2))
+    @test abs(sec_s.pmra) < abs(inst_s.pmra) / 100
+
+    # A window is a time span, and the errors say which way it went wrong.
+    @test_throws r"t2 > t1" anchor_offsets(posys, :A, REF_EP; window=(t2, t1))
+    @test_throws r"must be finite" anchor_offsets(posys, :A, REF_EP; window=(t1, NaN))
+    @test_throws r"two epochs" anchor_offsets(posys, :A, REF_EP; window=(t1,))
     # The angular fields need a parallax, and the map says so by name rather
     # than by MethodError.
     nofr = PlanetOrbits.reframe(posys)
@@ -572,4 +609,38 @@ end
     interim = PlanetOrbits.reframe(posys; plx=θ.plx_interim)
     @test_throws r"must be anchored together" anchored_frame(interim, :A, REF_EP,
         (true, false, true, true, true, true); CATALOG...)
+end
+
+@testset "a runaway mass is rejected, not thrown" begin
+    # With no upper bound on the host's prior, a hot chain reaches masses that
+    # put the barycentre's parallax at exactly zero.
+    A = Body(name="A", variables=@variables begin
+        mass ~ truncated(Normal(1.61, 0.1), lower=0.1)
+    end)
+    b = Body(name="b", about=A, variables=@variables begin
+        mass = 0.1; a ~ Uniform(1, 50); e = 0.1; i = 1.0; ω = 0.1; Ω = 0.2; tp = 57000.0
+    end)
+    frame = AnchoredFrame(A; ref_epoch=57936.375, variables=@variables begin
+        plx_A = 32.5; ra_A = 10.0; dec_A = 10.0; pmra_A = 0.0; pmdec_A = 0.0; rv_A = 0.0
+    end)
+    obs = RelAstromObs(Table(epoch=[57000.0], ra=[100.0], dec=[10.0], σ_ra=[1.0], σ_dec=[1.0],
+        cor=[0.0]); target=b, ref=A, name="x")
+    sys = System(name="runaway", bodies=[A, b], observations=[obs], variables=frame)
+    model = Octofitter.LogDensityModel(sys; verbosity=0)
+    k = findfirst(x -> x > 100, [model.arr2nt(model.invlink([j == i ? 8.0 : 0.0 for j in 1:2])).bodies.A.mass
+                                 for i in 1:2])
+    at(y) = [j == k ? y : 0.0 for j in 1:2]
+    @test isfinite(model.ℓπcallback(at(0.0)))
+    zeroplx = filter(0.0:2.0:700.0) do y
+        try
+            model.arr2nt(model.invlink(at(y)))
+            false
+        catch err
+            err isa DomainError || rethrow()
+            true
+        end
+    end
+    @test !isempty(zeroplx)
+    @test all(y -> model.ℓπcallback(at(y)) == -Inf, zeroplx)
+    @test model.∇ℓπcallback(at(first(zeroplx)))[1] == -Inf
 end

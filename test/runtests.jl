@@ -36,7 +36,10 @@ if TEST_MODE in ("all", "unit")
     @testset "Shared observation front-ends" begin
         include("v2/sky-offset.jl")
     end
-    # Also after likelihoods.jl: `reference_system`/`model_system` come from there.
+    # Self-contained: runs from the files in test/fgs_testdata.
+    @testset "HST FGS epoch astrometry" begin
+        include("v2/fgs.jl")
+    end
     @testset "Radial velocity" begin
         include("v2/radial-velocity.jl")
     end
@@ -48,6 +51,9 @@ if TEST_MODE in ("all", "unit")
     end
     @testset "Interim solve and the anchored frame" begin
         include("v2/anchored-frame.jl")
+    end
+    @testset "Rejected proposals and model errors" begin
+        include("v2/rejections.jl")
     end
     @testset "Sampling-coordinate Jacobians" begin
         include("v2/sampling-jacobians.jl")
@@ -73,8 +79,23 @@ if TEST_MODE in ("all", "unit")
     @testset "Gaia DR4 on an absolute frame" begin
         include("v2/gaia-dr4-frame.jl")
     end
+    # Self-contained: the per-CCD reduction, the field-of-view offsets and the
+    # sub-pixel sinusoid.
+    @testset "Gaia DR4 transit reduction" begin
+        include("v2/gaia-dr4-reduction.jl")
+    end
     @testset "Hipparcos IAD" begin
         include("v2/hipparcos.jl")
+    end
+    @testset "Hipparcos Legacy catalogue (Recipe B)" begin
+        include("v2/hipparcos-legacy.jl")
+    end
+    @testset "Tycho-2 Legacy catalogue" begin
+        include("v2/tycho-legacy.jl")
+    end
+    # After the two files above: it reuses their synthetic rows.
+    @testset "HipTyc catalogue access" begin
+        include("v2/hiptyc-catalogue.jl")
     end
     @testset "Hierarchies and propagators" begin
         include("v2/hierarchy.jl")
@@ -129,6 +150,9 @@ if TEST_MODE in ("all", "unit")
 end
 
 if TEST_MODE in ("all", "integration")
+    @testset "Initialization" begin
+        include("v2/initialization.jl")
+    end
     @testset "Sampling" begin
         include("v2/sampling.jl")
     end

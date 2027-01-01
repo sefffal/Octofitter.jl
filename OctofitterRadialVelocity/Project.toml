@@ -1,7 +1,7 @@
 name = "OctofitterRadialVelocity"
 uuid = "c6a353d9-c9c1-48aa-9c23-64f4679bd07d"
 authors = ["William Thompson <will.thompson@outlook.com>"]
-version = "9.0.1"
+version = "9.0.2"
 
 [deps]
 AbstractGPs = "99985d1d-32ba-4be9-9821-2ec096f28918"
@@ -44,7 +44,7 @@ MCMCChains = "7.0"
 # which otherwise resolves silently here (adding this subpackage alone pulls
 # Octofitter 8.3.0 and fails at precompile with
 # `UndefVarError: gp_condition not defined in Octofitter`).
-Octofitter = "9"
+Octofitter = "9.2"
 PlanetOrbits = "1"
 Polynomials = "4.0.19"
 Random = "1"
