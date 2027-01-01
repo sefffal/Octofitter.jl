@@ -62,7 +62,12 @@ end
     # chain started from the same point (#184).
     model = Octofitter.LogDensityModel(pg_system(); verbosity=0)
     rng = Pigeons.SplittableRandom(1)
-    @test_logs min_level=Base.CoreLogging.Warn Pigeons.initialization(model, rng, 1)
+    # Only Octofitter's own warnings count: the fallback announces itself with one.
+    # The optimizers may warn about how they stopped, which depends on the draws.
+    logger = Test.TestLogger(min_level=Base.CoreLogging.Warn)
+    Base.CoreLogging.with_logger(() -> Pigeons.initialization(model, rng, 1), logger)
+    ours = filter(l -> l._module === Octofitter, logger.logs)
+    @test isempty(ours)
     @test length(unique(model.starting_points)) > 10
 end
 
