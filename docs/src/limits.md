@@ -199,6 +199,18 @@ download(
     "image-examples-1.fits"
 )
 image = AstroImages.load("image-examples-1.fits").*2e-7 # units of contrast
+
+# This example image has a planet in it. We want to show a non-detection, so we cover the
+# planet with the patch of noise on the opposite side of the star.
+pixels = collect(image)
+planet = argmax(replace(pixels, NaN => -Inf))
+opposite = reverse(pixels)
+for I in CartesianIndices(pixels)
+    if hypot(Tuple(I - planet)...) < 12
+        image[I] = opposite[I]
+    end
+end
+
 img_dat_table = Table([
      (image=AstroImages.recenter(image), platescale=4.0, epoch=57423.6),
 ])
@@ -291,7 +303,7 @@ model_img = Octofitter.LogDensityModel(HD_img)
 
 ```@example 1
 init_img = initialize!(model_img)
-chain_img, pt = octofit_pigeons(model_img, n_chains=5, n_chains_variational=5, n_rounds=7)
+chain_img, pt = octofit_pigeons(model_img, n_chains=8, n_chains_variational=8, n_rounds=10)
 nothing # hide
 ```
 

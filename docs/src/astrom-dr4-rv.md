@@ -288,7 +288,25 @@ pairplot(
 )
 ```
 
-RESULTS_TEXT
+The three fits that include the images agree closely. Gaia alone gives a lower mass:
+
+* **Gaia DR4 alone** sees the star accelerate strongly, but covers less than half an orbit. It
+  cannot tell a closer companion from a heavier, more distant one, so mass and semi-major axis are
+  both uncertain. Its mass, 0.15 (+0.07, −0.04) M⊙, is about 2σ below the joint result.
+* **Relative astrometry** gives the separation, and with it the mass: about 0.29 M⊙.
+* **Radial velocities** reach back to 2008 and settle the period. The joint fit gives
+  0.31 ± 0.03 M⊙ at 10.0 AU, consistent with the discovery paper's 0.337 (+0.042, −0.044) M⊙ at
+  about 9.7 AU.
+* **Without Gaia**, the last model, the mass is four to five times less precise.
+
+A 2σ difference can be chance, but this is exactly what the comparison is for. Before you publish
+a result like this one, look for a cause. This star is very bright for Gaia (G = 4.7), where the
+calibration is hardest, and we assumed that the companion gives no light at all.
+
+!!! note "How long to sample"
+    The three models with Gaia data use `n_rounds=12`. With 10 rounds the sampler had restarted at most
+    once (the `restarts` column in its output), and the DR4-only mass came out
+    a third too low. See [Samplers](@ref samplers).
 
 And the full corner plot of the joint model:
 
@@ -314,4 +332,7 @@ advice is Tycho-2. Add `early_obs` to the `observations` of any model above that
 absolute frame. We don't run this step here because the Tycho-2 files are large (1.1 GB and
 730 MB). See [Hipparcos and Tycho-2](@ref hiptyc).
 
-TYCHO_TEXT
+We did run it while writing this page, with HipTyc v0.5. Added to the DR4-only model, the Tycho-2
+position raises the mass from 0.15 (+0.07, −0.04) to 0.22 (+0.02, −0.03) M⊙. That is two to three times
+more precise, and still below the joint result. Two kinds of orbit remain, near 9 AU and near 40 AU, and
+telling them apart still takes the images or the radial velocities.
