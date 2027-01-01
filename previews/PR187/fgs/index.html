@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Hubble FGS · Octofitter.jl</title><meta name="title" content="Hubble FGS · Octofitter.jl"/><meta property="og:title" content="Hubble FGS · Octofitter.jl"/><meta property="twitter:title" content="Hubble FGS · Octofitter.jl"/><meta name="description" content="Documentation for Octofitter.jl."/><meta property="og:description" content="Documentation for Octofitter.jl."/><meta property="twitter:description" content="Documentation for Octofitter.jl."/><script data-outdated-warner src="../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL=".."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../assets/documenter.js"></script><script src="../search_index.js"></script><script src="../siteinfo.js"></script><script src="../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../assets/themeswap.js"></script></head><body><div id="documenter"><nav class="docs-sidebar"><a class="docs-logo" href="../"><img src="../assets/logo.png" alt="Octofitter.jl logo"/></a><div class="docs-package-name"><span class="docs-autofit"><a href="../">Octofitter.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../">Home</a></li><li><span class="tocitem">Getting Started</span><ul><li><a class="tocitem" href="../installation/">Installation</a></li><li><a class="tocitem" href="../quick-start/">Quick Start</a></li><li><a class="tocitem" href="../faq/">FAQ</a></li><li><a class="tocitem" href="../migration/">Migration Guide</a></li><li><a class="tocitem" href="../v9-migration/">Migrating to v9</a></li></ul></li><li><span class="tocitem">Tutorials</span><ul><li><input class="collapse-toggle" id="menuitem-3-1" type="checkbox"/><label class="tocitem" for="menuitem-3-1"><span class="docs-label">Relative Astrometry</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../rel-astrom/">Basic Astrom Fit</a></li><li><a class="tocitem" href="../rel-astrom-obs/">Observable Priors</a></li><li><a class="tocitem" href="../fit-coplanar/">Resonant Co-Planar Model</a></li><li><a class="tocitem" href="../thiele-innes/">Thiele-Innes Parameters</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-3-2" type="checkbox"/><label class="tocitem" for="menuitem-3-2"><span class="docs-label">Radial Velocity</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../rv-1/">Basic RV Fit</a></li><li><a class="tocitem" href="../rv-gp/">Gaussian Process</a></li><li><a class="tocitem" href="../rv-multi-planet/">Multiple Planets</a></li><li><a class="tocitem" href="../fit-rv-rel/">Relative RV Data</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-3-3" type="checkbox" checked/><label class="tocitem" for="menuitem-3-3"><span class="docs-label">Absolute Astrometry</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../gaia-dr4/">Gaia DR4 Epoch Astrometry</a></li><li><a class="tocitem" href="../hipparcos/">Hipparcos and Tycho-2</a></li><li><a class="tocitem" href="../gaia-dr4-simulation/">Simulating Gaia DR4 Data</a></li><li class="is-active"><a class="tocitem" href>Hubble FGS</a><ul class="internal"><li><a class="tocitem" href="#Load-the-file"><span>Load the file</span></a></li><li><a class="tocitem" href="#Parallax-and-proper-motion"><span>Parallax and proper motion</span></a></li><li><a class="tocitem" href="#Add-the-companion"><span>Add the companion</span></a></li><li><a class="tocitem" href="#Compare-with-the-published-orbits"><span>Compare with the published orbits</span></a></li><li><a class="tocitem" href="#When-are-FGS-data-useful?"><span>When are FGS data useful?</span></a></li><li><a class="tocitem" href="#Combine-with-Gaia"><span>Combine with Gaia</span></a></li></ul></li></ul></li><li><input class="collapse-toggle" id="menuitem-3-4" type="checkbox"/><label class="tocitem" for="menuitem-3-4"><span class="docs-label">Images and More</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../images/">Image Data (de-orbiting)</a></li><li><a class="tocitem" href="../mass-photometry/">Connect Mass and Photometry</a></li><li><a class="tocitem" href="../fit-interfere/">Interferometer Data</a></li><li><a class="tocitem" href="../fit-likemap/">Likelihood Map</a></li><li><a class="tocitem" href="../fit-grav-wide/">GRAVITY Wide Data</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-3-5" type="checkbox"/><label class="tocitem" for="menuitem-3-5"><span class="docs-label">Joint Models</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../astrom-dr4-rv/">Astrometry, Gaia DR4, and RV</a></li><li><a class="tocitem" href="../fit-rv-astrom/">RV and Relative Astrometry</a></li><li><a class="tocitem" href="../rv-dr4/">RV, Gaia DR4, and Hipparcos</a></li><li><a class="tocitem" href="../limits/">Calculate Detection Limits</a></li><li><a class="tocitem" href="../completeness/">Detection Completeness Mapping</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-3-6" type="checkbox"/><label class="tocitem" for="menuitem-3-6"><span class="docs-label">Bayesian Workflows</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../eccentric-or-circular/">Circular or Eccentric? Model Comparison</a></li><li><a class="tocitem" href="../data-simulation/">Generating and Fitting Simulated Data</a></li><li><a class="tocitem" href="../prior-pred/">Prior Predictive Checks</a></li><li><a class="tocitem" href="../post-pred/">Posterior Predictive Checks</a></li><li><a class="tocitem" href="../cross-validation/">Cross Validation</a></li><li><a class="tocitem" href="../sbc/">Simulation Based Calibration</a></li></ul></li></ul></li><li><span class="tocitem">Documentation</span><ul><li><a class="tocitem" href="../python/">Using Python</a></li><li><a class="tocitem" href="../chains/">Chains</a></li><li><a class="tocitem" href="../octoplot/">Orbit plots with <code>octoplot</code></a></li><li><a class="tocitem" href="../rvplot/">Radial velocity figures</a></li><li><a class="tocitem" href="../loading-saving/">Loading and Saving Data</a></li><li><a class="tocitem" href="../samplers/">Sampler</a></li><li><a class="tocitem" href="../parallel-sampling/">Distributed Sampling</a></li><li><a class="tocitem" href="../priors/">Priors</a></li><li><a class="tocitem" href="../orbit-computation/">How Orbits Are Computed</a></li><li><a class="tocitem" href="../derived/">Derived Variables</a></li><li><a class="tocitem" href="../custom-likelihood/">Custom Likelihoods</a></li><li><a class="tocitem" href="../compat-orbitize/">Orbitize! Compatibility</a></li><li><a class="tocitem" href="../api/">Full API Documentation</a></li></ul></li><li><span class="tocitem">Developer Documentation</span><ul><li><a class="tocitem" href="../dev/architecture/">Architecture Overview</a></li></ul></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li><a class="is-disabled">Tutorials</a></li><li><a class="is-disabled">Absolute Astrometry</a></li><li class="is-active"><a href>Hubble FGS</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Hubble FGS</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/sefffal/Octofitter.jl" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/sefffal/Octofitter.jl/blob/main/docs/src/fgs.md" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><h1 id="fit-fgs"><a class="docs-heading-anchor" href="#fit-fgs">Hubble FGS Epoch Astrometry</a><a id="fit-fgs-1"></a><a class="docs-heading-anchor-permalink" href="#fit-fgs" title="Permalink"></a></h1><p>From the 1990s to the 2010s, the Fine Guidance Sensors (FGS) of the Hubble Space Telescope measured the positions of more than a hundred stars. Those epochs are still valuable: they extend Gaia&#39;s time baseline by up to two decades.</p><p>The <a href="https://github.com/sefffal/pickle-fgs">pickle-fgs</a> project has reduced the raw FGS1r observations again, with Gaia DR4 as the reference. It publishes one small file per star. Each file holds one position per HST orbit, in the frame of Gaia DR4, with a full covariance matrix. This tutorial shows how to fit such a file with <a href="../api/#Octofitter.FGSEpochAstromObs"><code>FGSEpochAstromObs</code></a>.</p><p>Our target is HD 33636, a Sun-like star at 30 pc. Its radial velocities show a companion on a 5.8 year orbit with a minimum mass of about 9 Mjup. <a href="https://arxiv.org/abs/0705.1861">Bean et al. (2007)</a> added FGS astrometry and found an almost face-on orbit, <span>$i = 4.0 ± 0.1°$</span>. That makes the companion a small star of 142 ± 11 Mjup and not a planet. Later work with Hipparcos and Gaia found much lower masses. Radial velocities give every orbital element except the inclination and the node, so there is one question for the astrometry: how large is the star&#39;s orbit on the sky?</p><p>We will use the following packages:</p><pre><code class="language-julia hljs">using Octofitter
+using OctofitterRadialVelocity
+using PlanetOrbits
+using Distributions
+using Pigeons
+using CairoMakie
+using PairPlots
+using Statistics</code></pre><h2 id="Load-the-file"><a class="docs-heading-anchor" href="#Load-the-file">Load the file</a><a id="Load-the-file-1"></a><a class="docs-heading-anchor-permalink" href="#Load-the-file" title="Permalink"></a></h2><p>The files are attached to the <a href="https://github.com/sefffal/pickle-fgs/releases">releases of pickle-fgs</a>, together with an index of all 114 stars (<code>index.csv</code>). We download the one for HD 33636:</p><pre><code class="language-julia hljs">fgs_file = download(
+    &quot;https://github.com/sefffal/pickle-fgs/releases/download/v1.0/hd33636_fgs1r.fits&quot;,
+    &quot;hd33636_fgs1r.fits&quot;
+)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">&quot;hd33636_fgs1r.fits&quot;</code></pre><p>We begin with the star on its own, without a companion. A lone body is the barycentre of its system, so it moves with constant velocity plus parallax:</p><pre><code class="language-julia hljs">star = Body(
+    name=&quot;A&quot;,
+    variables=@variables begin
+        mass = 1.0 # not important for this first example
+    end
+)
+
+fgs_star = FGSEpochAstromObs(fgs_file; host=star)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">FGSEpochAstromObs &quot;FGS&quot;  A vs Barycentre
+Table with 20 columns and 24 rows:
+      epoch    epoch_utc  tau       ra_ref   dec_ref  roemer_yr    dx         dy       σ_x      σ_y      plxfac_x     plxfac_y   M11         M12        ⋯
+    ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ 1  │ 53602.8  53602.8    -11.8647  77.9438  4.40332  -5.04347e-6  -11.5792   4.88971  2.12651  1.78196  0.943908     0.190429   -0.980297   0.197532   ⋯
+ 2  │ 53604.8  53604.8    -11.8593  77.9438  4.40332  -4.5586e-6   -9.78593   4.34387  2.10411  1.76787  0.955205     0.181121   -0.981627   0.19081    ⋯
+ 3  │ 53606.0  53606.0    -11.8558  77.9438  4.40332  -4.24872e-6  -9.48094   5.384    2.10828  1.78529  0.961802     0.175117   -0.981627   0.19081    ⋯
+ 4  │ 53609.8  53609.8    -11.8456  77.9438  4.40332  -3.32388e-6  -9.003     2.37578  2.12757  1.78033  0.978694     0.156953   -0.981627   0.19081    ⋯
+ 5  │ 53612.6  53612.6    -11.8377  77.9438  4.40332  -2.60436e-6  -10.4073   3.4273   2.10482  1.76901  0.989022     0.142572   -0.979925   0.19937    ⋯
+ 6  │ 53615.0  53615.0    -11.8313  77.9438  4.40332  -2.01324e-6  -12.5364   2.95947  2.10704  1.77048  0.995715     0.130599   -0.981627   0.19081    ⋯
+ 7  │ 53657.5  53657.5    -11.7148  77.9438  4.40332  8.37816e-6   -0.271132  1.61835  2.09316  1.84046  0.843585     -0.103595  -0.920095   -0.391697  ⋯
+ 8  │ 53661.5  53661.5    -11.7039  77.9438  4.40332  9.20627e-6   -6.04881   3.23999  2.12326  1.85788  0.803937     -0.124676  -0.924686   -0.380733  ⋯
+ 9  │ 53666.9  53666.9    -11.6893  77.9438  4.40332  1.02421e-5   -7.17571   4.68004  2.09794  1.84267  0.745167     -0.151855  -0.925334   -0.379153  ⋯
+ 10 │ 53668.6  53668.6    -11.6845  77.9438  4.40331  1.05604e-5   -11.4237   4.3186   2.136    1.83741  0.724687     -0.160419  -0.944911   -0.327328  ⋯
+ 11 │ 53669.7  53669.7    -11.6814  77.9438  4.40331  1.07642e-5   -5.23467   5.1376   2.08664  1.83265  0.710884     -0.165965  -0.910807   -0.412834  ⋯
+ 12 │ 53722.6  53722.6    -11.5368  77.9438  4.40331  1.46024e-5   1.67717    5.20717  1.77819  2.21464  -0.128908    -0.321382  -0.0348966  -0.999398  ⋯
+ 13 │ 53967.0  53967.0    -10.8674  77.9439  4.40328  -5.25277e-6  -11.7536   3.08314  2.13401  1.78648  0.936496     0.194205   -0.979132   0.203226   ⋯
+ 14 │ 53969.2  53969.2    -10.8616  77.9439  4.40328  -4.73813e-6  -11.6199   3.48089  2.11654  1.7718   0.949078     0.184375   -0.981596   0.190971   ⋯
+ 15 │ 53971.8  53971.8    -10.8543  77.9439  4.40328  -4.08587e-6  -11.6319   4.42602  2.12034  1.78621  0.963071     0.171744   -0.981627   0.19081    ⋯
+ 16 │ 54030.9  54030.9    -10.6925  77.9439  4.40328  1.00429e-5   -8.37554   3.49552  2.10687  1.80383  0.757344     -0.146582  -0.950589   -0.310453  ⋯
+ 17 │ 54032.7  54032.7    -10.6878  77.9439  4.40328  1.03673e-5   -7.38701   4.89672  2.13335  1.82421  0.737311     -0.155239  -0.950589   -0.310454  ⋯
+ 18 │ 54034.7  54034.7    -10.6821  77.9439  4.40328  1.07422e-5   -5.80547   2.90339  2.10949  1.80173  0.71254      -0.165383  -0.950588   -0.310454  ⋯
+ 19 │ 54810.5  54810.5    -8.55831  77.944   4.4032   1.48218e-5   4.49399    11.654   1.89098  2.06909  0.0018605    -0.314684  0.374606    -0.927189  ⋯
+ 20 │ 54810.5  54810.5    -8.55814  77.944   4.4032   1.48213e-5   4.32374    11.8036  1.91201  2.10607  0.000768533  -0.314769  0.374606    -0.927189  ⋯
+ 21 │ 54813.4  54813.4    -8.55012  77.944   4.40319  1.47778e-5   5.89672    8.40577  1.90941  2.09016  -0.050208    -0.318328  0.374606    -0.927189  ⋯
+ 22 │ 54813.5  54813.5    -8.54994  77.944   4.40319  1.47763e-5   5.63204    8.81963  1.90944  2.09016  -0.0513657   -0.3184    0.374606    -0.927189  ⋯
+ 23 │ 54813.6  54813.6    -8.54975  77.944   4.40319  1.47749e-5   5.68233    10.8585  1.90947  2.09017  -0.0525233   -0.31847   0.374606    -0.927189  ⋯
+ 24 │ 54813.6  54813.6    -8.54957  77.944   4.40319  1.47734e-5   5.23053    10.0888  1.9095   2.09017  -0.0536808   -0.318541  0.374606    -0.927189  ⋯
+</code></pre><p>The offsets in the file are measured from a reference solution, normally the star&#39;s row in Gaia DR4. It is only the origin of the coordinates, not a prior:</p><pre><code class="language-julia hljs">ref = fgs_star.refsol</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">(source_id = 3238810137558836352, ra = 77.94442294589003, dec = 4.40286774364742, parallax = 33.741463353424656, pmra = 181.269147948014, pmdec = -137.77003848514732, rv_kms = 5.62, epoch_jyear = 2017.5)</code></pre><p>Here are the epochs. <code>dx</code> and <code>dy</code> are the offsets in right ascension and declination from the path of the reference solution [mas]:</p><pre><code class="language-julia hljs">tab = fgs_star.table
+years = mjd2date.(tab.epoch_utc)
+(; n_orbits = length(tab.epoch), first = first(years), last = last(years),
+   typical_σ = (median(tab.σ_x), median(tab.σ_y)))</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">(n_orbits = 24, first = Dates.DateTime(&quot;2005-08-20T18:43:29&quot;), last = Dates.DateTime(&quot;2008-12-13T15:25:58&quot;), typical_σ = (2.105844813448787, 1.8284295438730318))</code></pre><pre><code class="language-julia hljs">jyear = tab.tau .+ ref.epoch_jyear
+fig = Figure(size=(700, 450))
+for (row, (y, σ, label)) in enumerate(((tab.dx, tab.σ_x, &quot;Δα* [mas]&quot;), (tab.dy, tab.σ_y, &quot;Δδ [mas]&quot;)))
+    panel = Axis(fig[row, 1]; ylabel=label, xlabel=&quot;year&quot;, xticks=2005:2010)
+    errorbars!(panel, jyear, y, σ)
+    scatter!(panel, jyear, y)
+end
+fig</code></pre><img src="cfe2c7ab.png" alt="Example block output" width="700" height="450"/><p>There are three seasons: 2005.6–2006.0, 2006.6–2006.8 and 2008.9. Bean et al. had only the first two.</p><div class="admonition is-warning" id="Epochs-share-much-of-their-error-ab89751b9e37289a"><header class="admonition-header">Epochs share much of their error<a class="admonition-anchor" href="#Epochs-share-much-of-their-error-ab89751b9e37289a" title="Permalink"></a></header><div class="admonition-body"><p>The error bars above show only the diagonal of the covariance matrix. All epochs are tied to the same few reference stars, and the orbits of one season share an extra error, so ten orbits are not <span>$\sqrt{10}$</span> times better than one. <code>FGSEpochAstromObs</code> always uses the full matrix. For the same reason it cannot be split into subsets of epochs for cross validation.</p></div></div><h2 id="Parallax-and-proper-motion"><a class="docs-heading-anchor" href="#Parallax-and-proper-motion">Parallax and proper motion</a><a id="Parallax-and-proper-motion-1"></a><a class="docs-heading-anchor-permalink" href="#Parallax-and-proper-motion" title="Permalink"></a></h2><p>Each file contains the parallax that its own pipeline finds from a fit without a companion. <a href="../api/#Octofitter.FGSEpochAstromObs"><code>FGSEpochAstromObs</code></a> repeats that fit when it loads the file, and warns if the two differ. You can call the same function yourself:</p><pre><code class="language-julia hljs">gls = fgs_gls_fit(fgs_star)
+(; octofitter = (gls.parallax_mas, gls.sigma[3]),
+   file = (fgs_star.meta.plx_check_mas, fgs_star.meta.plx_check_sigma))</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">(octofitter = (33.12808899235106, 1.780576971550115), file = (33.128100596548755, 1.7805875169514949))</code></pre><p>Now the same fit as a model that we can sample from. FGS positions are absolute, so the system needs a full absolute frame, defined at the epoch of the reference solution (J2017.5 for Gaia DR4). We sample the position as an offset in mas:</p><pre><code class="language-julia hljs">t_mean = mean(tab.tau) # mean epoch of the data, in years from ref_epoch
+
+frame = @variables begin
+    plx   ~ Uniform(1, 100)
+    pmra  ~ Normal(ref.pmra, 20)
+    pmdec ~ Normal(ref.pmdec, 20)
+    # Position offsets from the reference solution at the *mean epoch of the data* [mas]
+    dra   ~ Normal(0, 200)
+    ddec  ~ Normal(0, 200)
+    ra  = $(ref.ra)  + (dra  - $t_mean * (pmra  - $(ref.pmra)))  / 3.6e6 / cosd($(ref.dec))
+    dec = $(ref.dec) + (ddec - $t_mean * (pmdec - $(ref.pmdec))) / 3.6e6
+    rv  = $(ref.rv_kms * 1e3) # m/s
+    ref_epoch = $(fgs_star.ref_epoch_mjd)
+end
+
+sys_star = System(
+    name=&quot;HD33636_star&quot;,
+    bodies=[star],
+    observations=[fgs_star],
+    variables=frame
+)
+model_star = Octofitter.LogDensityModel(sys_star)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">LogDensityModel for System HD33636_star of dimension 7 and 24 epochs with fields .ℓπcallback and .∇ℓπcallback
+</code></pre><div class="admonition is-success" id="Why-the-mean-epoch?-8b9450ecdeba0662"><header class="admonition-header">Why the mean epoch?<a class="admonition-anchor" href="#Why-the-mean-epoch?-8b9450ecdeba0662" title="Permalink"></a></header><div class="admonition-body"><p>The data were taken about 11 years before <code>ref_epoch</code>. A small change of the proper motion therefore moves the position at <code>ref_epoch</code> a lot, and the two would be almost perfectly correlated. Defining <code>dra</code> and <code>ddec</code> in the middle of the data removes that correlation and makes the model much easier to sample.</p></div></div><pre><code class="language-julia hljs">initialize!(model_star)
+chain_star = octofit(model_star)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Chains MCMC chain (1000×26×1 Array{Float64, 3}):
+
+Iterations        = 1:1:1000
+Number of chains  = 1
+Samples per chain = 1000
+Wall duration     = 0.66 seconds
+Compute duration  = 0.66 seconds
+parameters        = plx, pmra, pmdec, dra, ddec, ra, dec, rv, ref_epoch, A_mass, FGS_wedge_x, FGS_wedge_y
+internals         = n_steps, is_accept, acceptance_rate, hamiltonian_energy, hamiltonian_energy_error, max_hamiltonian_energy_error, tree_depth, numerical_error, step_size, nom_step_size, is_adapt, loglike, logprior, logpost, tree_depth, numerical_error
+
+Use `describe(chains)` for summary statistics and quantiles.
+</code></pre><pre><code class="language-julia hljs">compare(name, x, μ, σ) = println(rpad(name, 8),
+    &quot; sampled: &quot;, round(mean(x), digits=2), &quot; ± &quot;, round(std(x), digits=2),
+    &quot;   linear fit: &quot;, round(μ, digits=2), &quot; ± &quot;, round(σ, digits=2))
+compare(&quot;plx&quot;,   chain_star[&quot;plx&quot;],   gls.parallax_mas, gls.sigma[3])
+compare(&quot;pmra&quot;,  chain_star[&quot;pmra&quot;],  gls.pmra_mas_yr,  gls.sigma[4])
+compare(&quot;pmdec&quot;, chain_star[&quot;pmdec&quot;], gls.pmdec_mas_yr, gls.sigma[5])</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">plx      sampled: 33.18 ± 1.86   linear fit: 33.13 ± 1.78
+pmra     sampled: 181.79 ± 0.62   linear fit: 181.77 ± 0.58
+pmdec    sampled: -137.3 ± 0.5   linear fit: -137.31 ± 0.51</code></pre><h3 id="Nuisance-parameters"><a class="docs-heading-anchor" href="#Nuisance-parameters">Nuisance parameters</a><a id="Nuisance-parameters-1"></a><a class="docs-heading-anchor-permalink" href="#Nuisance-parameters" title="Permalink"></a></h3><p>The chain also contains <code>FGS_wedge_x</code> and <code>FGS_wedge_y</code>. HD 33636 is too bright for the usual filter, so it was observed through a neutral-density filter (F5ND), which shifts the image by a few mas. The shift is fixed to the detector while the telescope rolls with the seasons, so it looks much like parallax. The file gives a measured value with an error, and that is the default prior:</p><pre><code class="language-julia hljs">fgs_star.wedge_prior_mean, fgs_star.wedge_prior_sigma</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">([8.05573069146763, -0.522586008951752], [0.6945056675583883, 0.3477219479300825])</code></pre><p>Do not fix these to a constant, or the error of the parallax will be too small. Some products of the format carry two more blocks, <code>locks</code> and <code>drift</code>, that are handled in the same way; no file of release v1.0 has them. The errors of the reference stars are already in the covariance matrix. To see them as parameters, use <code>marginalize=false</code>: the results for the star do not change.</p><h2 id="Add-the-companion"><a class="docs-heading-anchor" href="#Add-the-companion">Add the companion</a><a id="Add-the-companion-1"></a><a class="docs-heading-anchor-permalink" href="#Add-the-companion" title="Permalink"></a></h2><p>The radial velocities are from Keck/HIRES (<a href="https://ui.adsabs.harvard.edu/abs/2017AJ....153..208B">Butler et al. 2017</a>). They cover 1998 to 2019, more than three and a half orbits. The detector of HIRES was replaced in August 2004, so we allow each part its own zero point and jitter:</p><pre><code class="language-julia hljs">hires = OctofitterRadialVelocity.HIRES_rvs(&quot;HD33636&quot;)
+upgrade = 53237 # MJD of the detector upgrade
+
+A = Body(
+    name=&quot;A&quot;,
+    variables=@variables begin
+        mass ~ truncated(Normal(1.02, 0.03), lower=0.5) # Msol, the value used by Bean et al.
+    end
+)
+
+b = Body(
+    name=&quot;b&quot;,
+    about=A,
+    variables=@variables begin
+        # The velocities measure the minimum mass, so sample that directly.
+        msini ~ LogUniform(1mjup, 100mjup)
+        i ~ Sine()               # random orientations
+        mass = msini / sin(i)
+        P ~ Uniform(1900, 2300)  # days
+        e ~ Uniform(0, 0.99)
+        ω ~ Uniform(0, 2pi)
+        Ω ~ Uniform(0, 2pi)
+        M0 ~ Uniform(0, 2pi)     # mean anomaly at `epoch`
+        epoch = 53600.0
+    end
+)
+
+rv_pre = MarginalizedRVObs(
+    hires[hires.epoch .&lt; upgrade];
+    target=A, ref=Barycentre,
+    name=&quot;HIRES_pre&quot;,
+    variables=@variables begin
+        jitter ~ LogUniform(0.1, 100) # m/s
+    end
+)
+rv_post = MarginalizedRVObs(
+    hires[hires.epoch .&gt;= upgrade];
+    target=A, ref=Barycentre,
+    name=&quot;HIRES_post&quot;,
+    variables=@variables begin
+        jitter ~ LogUniform(0.1, 100) # m/s
+    end
+)
+
+# `companions` lists the bodies whose light could blend into the star.
+# Without a `flux_FGS` variable they are dark, which is right here.
+fgs = FGSEpochAstromObs(fgs_file; host=A, companions=(b,))
+
+sys = System(
+    name=&quot;HD33636&quot;,
+    bodies=[A, b],
+    observations=[fgs, rv_pre, rv_post],
+    variables=frame
+)
+model = Octofitter.LogDensityModel(sys)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">LogDensityModel for System HD33636 of dimension 17 and 83 epochs with fields .ℓπcallback and .∇ℓπcallback
+</code></pre><p>The inclination and node are only weakly constrained and can have more than one peak, so we use parallel tempering:</p><pre><code class="language-julia hljs">initialize!(model)
+chain, pt = octofit_pigeons(model, n_rounds=9, explorer=SliceSampler())
+chain</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Chains MCMC chain (512×27×1 Array{Float64, 3}):
+
+Iterations        = 1:1:512
+Number of chains  = 1
+Samples per chain = 512
+Wall duration     = 104.71 seconds
+Compute duration  = 104.71 seconds
+parameters        = plx, pmra, pmdec, dra, ddec, ra, dec, rv, ref_epoch, A_mass, b_msini, b_i, b_P, b_e, b_ω, b_Ω, b_M0, b_mass, b_epoch, FGS_wedge_x, FGS_wedge_y, HIRES_pre_jitter, HIRES_post_jitter
+internals         = loglike, logpost, logprior, pigeons_logpotential
+
+Use `describe(chains)` for summary statistics and quantiles.
+</code></pre><p><a href="../api/#Octofitter.octoplot"><code>octoplot</code></a> shows the orbit and the velocities. It has no panel for FGS data yet, so we will plot those ourselves below.</p><pre><code class="language-julia hljs">octoplot(model, chain)</code></pre><img src="360adc30.png" alt="Example block output" width="620" height="1005"/><pre><code class="language-julia hljs">octocorner(model, chain, small=true)</code></pre><img src="18b4a612.png" alt="Example block output" width="888" height="793"/><h3 id="What-the-astrometry-adds"><a class="docs-heading-anchor" href="#What-the-astrometry-adds">What the astrometry adds</a><a id="What-the-astrometry-adds-1"></a><a class="docs-heading-anchor-permalink" href="#What-the-astrometry-adds" title="Permalink"></a></h3><p>The velocities say nothing about the inclination, so with velocities alone its posterior is the prior. We can draw from that prior to see what the FGS data changed:</p><pre><code class="language-julia hljs">msini = vec(chain[&quot;b_msini&quot;]) ./ mjup
+i_joint = vec(chain[&quot;b_i&quot;])
+mass_joint = msini ./ sin.(i_joint)
+i_rv = rand(Sine(), 100_000)
+mass_rv = rand(msini, 100_000) ./ sin.(i_rv)
+# distance from an edge-on orbit does not depend on the direction of motion
+faceon(i) = min(rad2deg(i), 180 - rad2deg(i))
+
+fig = Figure(size=(760, 380))
+ax1 = Axis(fig[1, 1]; xlabel=&quot;angle from face-on [°]&quot;, ylabel=&quot;fraction&quot;, limits=(0, 90, 0, nothing))
+ax2 = Axis(fig[1, 2]; xlabel=&quot;companion mass [Mjup]&quot;, xscale=log10, xticks=[10, 20, 50, 100, 200])
+for (i, m, label) in ((i_rv, mass_rv, &quot;velocities only&quot;), (i_joint, mass_joint, &quot;velocities + FGS&quot;))
+    stephist!(ax1, faceon.(i); bins=0:3:90, normalization=:probability, label)
+    stephist!(ax2, m; bins=10 .^ (0.9:0.05:2.4), normalization=:probability, label)
+end
+vlines!(ax1, 4.0; color=:black, linestyle=:dash, label=&quot;Bean et al. 2007&quot;)
+vlines!(ax2, 142; color=:black, linestyle=:dash)
+Legend(fig[2, 1:2], ax1; orientation=:horizontal)
+fig</code></pre><img src="3e6df152.png" alt="Example block output" width="760" height="380"/><pre><code class="language-julia hljs">Mtot = vec(chain[&quot;A_mass&quot;]) .+ vec(chain[&quot;b_mass&quot;])
+sma = cbrt.(Mtot .* (vec(chain[&quot;b_P&quot;]) ./ 365.25) .^ 2)                          # AU
+a_star = sma .* vec(chain[&quot;b_mass&quot;]) ./ Mtot .* vec(chain[&quot;plx&quot;])                # mas
+# 16, 50, 84 and 95 %
+pct(x) = round.(quantile(x, (0.16, 0.5, 0.84, 0.95)), sigdigits=4)
+(; mass_Mjup = pct(mass_joint), mass_velocities_only = pct(mass_rv), star_orbit_mas = pct(a_star), P_days = pct(vec(chain[&quot;b_P&quot;])),
+   e = pct(vec(chain[&quot;b_e&quot;])))</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">(mass_Mjup = (9.19, 10.34, 14.99, 22.94), mass_velocities_only = (9.217, 10.5, 16.81, 29.24), star_orbit_mas = (0.9037, 1.035, 1.493, 2.327), P_days = (2109.0, 2111.0, 2112.0, 2113.0), e = (0.484, 0.4894, 0.4939, 0.4972))</code></pre><p>The FGS data cut off the nearly face-on orbits, and with them the tail towards high masses. But the rest of the mass posterior comes from the velocities and the prior on the inclination: random orientations are rarely close to face-on. To see what the FGS data say by themselves, we should compare how well they fit, without a prior.</p><h3 id="Fit-quality-against-mass"><a class="docs-heading-anchor" href="#Fit-quality-against-mass">Fit quality against mass</a><a id="Fit-quality-against-mass-1"></a><a class="docs-heading-anchor-permalink" href="#Fit-quality-against-mass" title="Permalink"></a></h3><p>We take the orbital elements that the velocities determine from the chain. For each companion mass we then calculate the star&#39;s orbit for a range of nodes, subtract it from the data, repeat the fit of parallax and proper motion, and keep the best <span>$χ²$</span>:</p><pre><code class="language-julia hljs">med(name) = median(vec(chain[name]))
+circmean(name) = mod2pi(atan(mean(sin.(chain[name])), mean(cos.(chain[name]))))
+P, e, ω, M0 = med(&quot;b_P&quot;), med(&quot;b_e&quot;), circmean(&quot;b_ω&quot;), circmean(&quot;b_M0&quot;)
+tp = 53600.0 - M0 / 2pi * P
+
+# Position of the star relative to the barycentre at the FGS epochs [mas]
+function star_orbit(i, Ω)
+    star = PlanetOrbits.Body(mass=1.02, name=:A)
+    comp = PlanetOrbits.Body(mass=med(&quot;b_msini&quot;) / sin(i), name=:b)
+    orbit = PlanetOrbits.Orbit(comp, about=star; P, e, ω, i, Ω, tp)
+    s = PlanetOrbits.System((star, comp), (orbit,); plx=ref.parallax)
+    traj = orbitsolve(s, fgs.table.epoch)
+    x = [raoff(traj[k], :A, barycentre(s)) for k in eachindex(fgs.table.epoch)]
+    y = [decoff(traj[k], :A, barycentre(s)) for k in eachindex(fgs.table.epoch)]
+    return x, y
+end
+
+# χ² of the straight-line fit after subtracting an orbit
+dof = 2length(tab.epoch) - 5
+function chi2(x, y)
+    test = deepcopy(fgs_star)
+    test.table.dx .-= x
+    test.table.dy .-= y
+    return fgs_gls_fit(test).chi2red * dof
+end
+best_chi2(i) = minimum(chi2(star_orbit(i, Ω)...) for Ω in range(0, 2pi, length=37)[1:36])
+
+chi2_no_orbit = chi2(0.0, 0.0)
+incs = asin.(exp.(range(log(sind(3)), 0.0, length=30)))
+masses = med(&quot;b_msini&quot;) ./ sin.(incs) ./ mjup
+Δprograde   = best_chi2.(incs) .- chi2_no_orbit
+Δretrograde = best_chi2.(pi .- incs) .- chi2_no_orbit
+
+fig = Figure(size=(700, 420))
+ax = Axis(fig[1, 1]; xlabel=&quot;companion mass [Mjup]&quot;, ylabel=&quot;χ² − χ²(no orbit)&quot;,
+    xscale=log10, xticks=[10, 20, 50, 100, 200])
+hlines!(ax, 0; color=:grey)
+lines!(ax, masses, Δprograde; label=&quot;i &lt; 90°&quot;)
+lines!(ax, masses, Δretrograde; label=&quot;i &gt; 90°&quot;)
+vlines!(ax, 142; color=:black, linestyle=:dash, label=&quot;Bean et al. 2007&quot;)
+axislegend(ax; position=:lt)
+fig</code></pre><img src="b6c00187.png" alt="Example block output" width="700" height="420"/><p>Below about 30 Mjup the curve is flat: an orbit that small improves the fit by no more than about 1, so the FGS data do not detect it. At 142 Mjup, the best orbit is worse than no orbit at all by nearly 50, for either direction of motion. At 78 Mjup the difference is about 10. So these data give an upper limit to the mass, and they do not support a stellar companion.</p><p>How robust is this?</p><ul><li>It needs all three seasons. Over the 1.2 years of 2005–2006, a small part of the orbit looks like a proper motion. With only the epochs that Bean et al. had, a fit to this file prefers neither case (the difference is −3). The season of 2008 separates the two.</li><li>It does not rest on a single orbit, but one matters most: without the orbit of December 2005 the difference falls from 48 to 21.</li><li>If every season had an additional independent error of 1 mas, the difference would be 27; with 2 mas it would be 11. The file already includes a season error of 0.5 mas.</li></ul><h3 id="Look-at-the-residuals"><a class="docs-heading-anchor" href="#Look-at-the-residuals">Look at the residuals</a><a id="Look-at-the-residuals-1"></a><a class="docs-heading-anchor-permalink" href="#Look-at-the-residuals" title="Permalink"></a></h3><p><code>PosteriorSeries</code> rebuilds the model for some draws of a chain, and <code>Octofitter.simulate</code> returns the predicted offsets and the residuals. Here are the residuals, averaged over 100 draws:</p><pre><code class="language-julia hljs">series = PosteriorSeries(model, chain; N=100)
+sims = [Octofitter.simulate(fgs, obscontext(series, fgs; draw=k)) for k in 1:length(series)]
+
+fig = Figure(size=(700, 480))
+for (row, (field, σ, label)) in enumerate(((:resid_x, tab.σ_x, &quot;Δα* residual [mas]&quot;),
+                                           (:resid_y, tab.σ_y, &quot;Δδ residual [mas]&quot;)))
+    panel = Axis(fig[row, 1]; ylabel=label, xlabel=&quot;year&quot;, xticks=2005:2010)
+    hlines!(panel, 0; color=:grey)
+    resid = mean(getproperty(s, field) for s in sims)
+    errorbars!(panel, jyear, resid, σ)
+    scatter!(panel, jyear, resid)
+end
+fig</code></pre><img src="e5cf09e5.png" alt="Example block output" width="700" height="480"/><p>Epochs of one season move together, which is the shared error that the covariance matrix describes. Do not judge the fit from the error bars alone. The straight-line fit has <span>$χ² = 55$</span> for 43 degrees of freedom, which is acceptable.</p><h2 id="Compare-with-the-published-orbits"><a class="docs-heading-anchor" href="#Compare-with-the-published-orbits">Compare with the published orbits</a><a id="Compare-with-the-published-orbits-1"></a><a class="docs-heading-anchor-permalink" href="#Compare-with-the-published-orbits" title="Permalink"></a></h2><table><tr><th style="text-align: right"></th><th style="text-align: right">star&#39;s orbit [mas]</th><th style="text-align: right">inclination</th><th style="text-align: right">companion mass</th></tr><tr><td style="text-align: right"><a href="https://arxiv.org/abs/0705.1861">Bean et al. (2007)</a>, FGS + velocities</td><td style="text-align: right">14.2 ± 0.2</td><td style="text-align: right">4.0 ± 0.1°</td><td style="text-align: right">142 ± 11 Mjup</td></tr><tr><td style="text-align: right">Xiao et al. (2023), Hipparcos–Gaia + velocities</td><td style="text-align: right"></td><td style="text-align: right"></td><td style="text-align: right">~78 Mjup</td></tr><tr><td style="text-align: right"><a href="https://arxiv.org/abs/2409.16993">Kiefer et al. (2025)</a>, Gaia DR3</td><td style="text-align: right"></td><td style="text-align: right"></td><td style="text-align: right">~15 Mjup</td></tr><tr><td style="text-align: right"><a href="https://arxiv.org/abs/2612.15775">Gaia DR4 exoplanet catalogue</a>, astrometry only</td><td style="text-align: right">0.87 ± 0.05</td><td style="text-align: right">77 ± 2°</td><td style="text-align: right">6.3 ± 2.0 Mjup</td></tr><tr><td style="text-align: right">This page, FGS + velocities</td><td style="text-align: right">see above</td><td style="text-align: right">not measured</td><td style="text-align: right">upper limit</td></tr></table><p>The value of Xiao et al. is as quoted in the DR4 catalogue. That catalogue lists two solutions for this star: the size and inclination above are from its orbital solution, and the mass is from the other one, which also allows for an acceleration.</p><p>You can explore another orbit fit to this star&#39;s Gaia DR4 data on <a href="https://exopo.st/#/star/DR4-3238810137558836352?source=DR4GT5">exopo.st</a>. It also finds a companion of planetary mass, on an orbit seen far from face-on.</p><p>Our result disagrees with Bean et al., although most of the observations are the same. The new reduction agrees with Gaia DR4: an orbit of about 1 mas, seen far from face-on, is fully consistent with the FGS positions. So is the proper motion. The straight-line fit gives 181.8 ± 0.6 and −137.3 ± 0.5 mas/yr, where Gaia DR4 has 181.3 and −137.8. Bean et al. found 169.0 and −142.3 mas/yr, because their large orbit took up part of the proper motion.</p><div class="admonition is-info" id="The-notes-in-the-file-fbe4d69f46cb9030"><header class="admonition-header">The notes in the file<a class="admonition-anchor" href="#The-notes-in-the-file-fbe4d69f46cb9030" title="Permalink"></a></header><div class="admonition-body"><p>The header of this file, and its entry in <code>index.csv</code>, describe the companion as an M dwarf that moves the star by more than 10 mas. That description comes from the literature, not from the positions in the file, and the fit above does not support it. Always read the notes on your star, but test them too.</p></div></div><h2 id="When-are-FGS-data-useful?"><a class="docs-heading-anchor" href="#When-are-FGS-data-useful?">When are FGS data useful?</a><a id="When-are-FGS-data-useful?-1"></a><a class="docs-heading-anchor-permalink" href="#When-are-FGS-data-useful?" title="Permalink"></a></h2><p>For HD 33636 the FGS data exclude a large orbit, but they are not precise enough to measure a small one. With errors of about 2 mas per orbit, much of it shared, that is the usual situation for planets. The data say more when</p><ul><li><strong>the orbit is large.</strong> For nearby binaries the signal is enormous. A straight line fitted to the M-dwarf binary GJ 1081 has <span>$χ² ≈ 3800$</span> for 11 degrees of freedom.</li><li><strong>the period is long.</strong> Most FGS epochs are 7 to 17 years older than the middle of Gaia DR4, so together they can show a slow curve that neither would see alone.</li><li><strong>the star is bright</strong>, where Gaia is limited by systematic errors.</li></ul><h2 id="Combine-with-Gaia"><a class="docs-heading-anchor" href="#Combine-with-Gaia">Combine with Gaia</a><a id="Combine-with-Gaia-1"></a><a class="docs-heading-anchor-permalink" href="#Combine-with-Gaia" title="Permalink"></a></h2><p>FGS positions are in the frame of Gaia DR4 and do not use Gaia&#39;s measurements of the target itself. The two datasets are therefore independent, and no offset between their frames is needed. For a star with a companion, use the epoch astrometry: add a <a href="../api/#Octofitter.GaiaDR4AstromObs"><code>GaiaDR4AstromObs</code></a> next to the FGS data, with the same <code>host</code> and the same system frame at J2017.5.</p><p>Do not use the star&#39;s catalogue parallax and proper motion as priors in such a fit. They come from a model without a companion, and part of the orbit may be hidden in them.</p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../gaia-dr4-simulation/">« Simulating Gaia DR4 Data</a><a class="docs-footer-nextpage" href="../images/">Image Data (de-orbiting) »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Friday 1 January 2027 10:54">Friday 1 January 2027</span>. Using Julia version 1.13.6.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>

@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Hipparcos and Tycho-2 · Octofitter.jl</title><meta name="title" content="Hipparcos and Tycho-2 · Octofitter.jl"/><meta property="og:title" content="Hipparcos and Tycho-2 · Octofitter.jl"/><meta property="twitter:title" content="Hipparcos and Tycho-2 · Octofitter.jl"/><meta name="description" content="Documentation for Octofitter.jl."/><meta property="og:description" content="Documentation for Octofitter.jl."/><meta property="twitter:description" content="Documentation for Octofitter.jl."/><script data-outdated-warner src="../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL=".."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../assets/documenter.js"></script><script src="../search_index.js"></script><script src="../siteinfo.js"></script><script src="../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../assets/themeswap.js"></script></head><body><div id="documenter"><nav class="docs-sidebar"><a class="docs-logo" href="../"><img src="../assets/logo.png" alt="Octofitter.jl logo"/></a><div class="docs-package-name"><span class="docs-autofit"><a href="../">Octofitter.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../">Home</a></li><li><span class="tocitem">Getting Started</span><ul><li><a class="tocitem" href="../installation/">Installation</a></li><li><a class="tocitem" href="../quick-start/">Quick Start</a></li><li><a class="tocitem" href="../faq/">FAQ</a></li><li><a class="tocitem" href="../migration/">Migration Guide</a></li><li><a class="tocitem" href="../v9-migration/">Migrating to v9</a></li></ul></li><li><span class="tocitem">Tutorials</span><ul><li><input class="collapse-toggle" id="menuitem-3-1" type="checkbox"/><label class="tocitem" for="menuitem-3-1"><span class="docs-label">Relative Astrometry</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../rel-astrom/">Basic Astrom Fit</a></li><li><a class="tocitem" href="../rel-astrom-obs/">Observable Priors</a></li><li><a class="tocitem" href="../fit-coplanar/">Resonant Co-Planar Model</a></li><li><a class="tocitem" href="../thiele-innes/">Thiele-Innes Parameters</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-3-2" type="checkbox"/><label class="tocitem" for="menuitem-3-2"><span class="docs-label">Radial Velocity</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../rv-1/">Basic RV Fit</a></li><li><a class="tocitem" href="../rv-gp/">Gaussian Process</a></li><li><a class="tocitem" href="../rv-multi-planet/">Multiple Planets</a></li><li><a class="tocitem" href="../fit-rv-rel/">Relative RV Data</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-3-3" type="checkbox" checked/><label class="tocitem" for="menuitem-3-3"><span class="docs-label">Absolute Astrometry</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../gaia-dr4/">Gaia DR4 Epoch Astrometry</a></li><li class="is-active"><a class="tocitem" href>Hipparcos and Tycho-2</a><ul class="internal"><li><a class="tocitem" href="#hiptyc"><span>An early position to go with Gaia DR4</span></a></li><li><a class="tocitem" href="#hipparcos-iad"><span>Hipparcos on its own</span></a></li><li><a class="tocitem" href="#See-Also"><span>See Also</span></a></li></ul></li><li><a class="tocitem" href="../gaia-dr4-simulation/">Simulating Gaia DR4 Data</a></li><li><a class="tocitem" href="../fgs/">Hubble FGS</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-3-4" type="checkbox"/><label class="tocitem" for="menuitem-3-4"><span class="docs-label">Images and More</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../images/">Image Data (de-orbiting)</a></li><li><a class="tocitem" href="../mass-photometry/">Connect Mass and Photometry</a></li><li><a class="tocitem" href="../fit-interfere/">Interferometer Data</a></li><li><a class="tocitem" href="../fit-likemap/">Likelihood Map</a></li><li><a class="tocitem" href="../fit-grav-wide/">GRAVITY Wide Data</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-3-5" type="checkbox"/><label class="tocitem" for="menuitem-3-5"><span class="docs-label">Joint Models</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../astrom-dr4-rv/">Astrometry, Gaia DR4, and RV</a></li><li><a class="tocitem" href="../fit-rv-astrom/">RV and Relative Astrometry</a></li><li><a class="tocitem" href="../rv-dr4/">RV, Gaia DR4, and Hipparcos</a></li><li><a class="tocitem" href="../limits/">Calculate Detection Limits</a></li><li><a class="tocitem" href="../completeness/">Detection Completeness Mapping</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-3-6" type="checkbox"/><label class="tocitem" for="menuitem-3-6"><span class="docs-label">Bayesian Workflows</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../eccentric-or-circular/">Circular or Eccentric? Model Comparison</a></li><li><a class="tocitem" href="../data-simulation/">Generating and Fitting Simulated Data</a></li><li><a class="tocitem" href="../prior-pred/">Prior Predictive Checks</a></li><li><a class="tocitem" href="../post-pred/">Posterior Predictive Checks</a></li><li><a class="tocitem" href="../cross-validation/">Cross Validation</a></li><li><a class="tocitem" href="../sbc/">Simulation Based Calibration</a></li></ul></li></ul></li><li><span class="tocitem">Documentation</span><ul><li><a class="tocitem" href="../python/">Using Python</a></li><li><a class="tocitem" href="../chains/">Chains</a></li><li><a class="tocitem" href="../octoplot/">Orbit plots with <code>octoplot</code></a></li><li><a class="tocitem" href="../rvplot/">Radial velocity figures</a></li><li><a class="tocitem" href="../loading-saving/">Loading and Saving Data</a></li><li><a class="tocitem" href="../samplers/">Sampler</a></li><li><a class="tocitem" href="../parallel-sampling/">Distributed Sampling</a></li><li><a class="tocitem" href="../priors/">Priors</a></li><li><a class="tocitem" href="../orbit-computation/">How Orbits Are Computed</a></li><li><a class="tocitem" href="../derived/">Derived Variables</a></li><li><a class="tocitem" href="../custom-likelihood/">Custom Likelihoods</a></li><li><a class="tocitem" href="../compat-orbitize/">Orbitize! Compatibility</a></li><li><a class="tocitem" href="../api/">Full API Documentation</a></li></ul></li><li><span class="tocitem">Developer Documentation</span><ul><li><a class="tocitem" href="../dev/architecture/">Architecture Overview</a></li></ul></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li><a class="is-disabled">Tutorials</a></li><li><a class="is-disabled">Absolute Astrometry</a></li><li class="is-active"><a href>Hipparcos and Tycho-2</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Hipparcos and Tycho-2</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/sefffal/Octofitter.jl" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/sefffal/Octofitter.jl/blob/main/docs/src/hipparcos.md" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><h1 id="fit-hipparcos"><a class="docs-heading-anchor" href="#fit-hipparcos">Hipparcos and Tycho-2</a><a id="fit-hipparcos-1"></a><a class="docs-heading-anchor-permalink" href="#fit-hipparcos" title="Permalink"></a></h1><p>The Hipparcos satellite measured star positions from late 1989 to 1993. That is 26 years before the middle of Gaia DR4, which makes its data valuable for companions on long orbits. There are two ways to use it:</p><ul><li><strong><a href="#hiptyc">Together with Gaia DR4</a></strong>: use the star&#39;s Hipparcos or Tycho-2 <em>position</em>, calibrated against Gaia, with <a href="../api/#Octofitter.HipparcosLegacyObs"><code>HipparcosLegacyObs</code></a> or <a href="../api/#Octofitter.TychoLegacyObs"><code>TychoLegacyObs</code></a>.</li><li><strong><a href="#hipparcos-iad">On its own</a></strong>: model the individual Hipparcos measurements, the intermediate astrometric data (IAD), with <a href="../api/#Octofitter.HipparcosIADObs"><code>HipparcosIADObs</code></a>.</li></ul><p>Don&#39;t use both for the same star in one model. They contain the same measurements.</p><h2 id="hiptyc"><a class="docs-heading-anchor" href="#hiptyc">An early position to go with Gaia DR4</a><a id="hiptyc-1"></a><a class="docs-heading-anchor-permalink" href="#hiptyc" title="Permalink"></a></h2><p>Hipparcos and Gaia do not share one reference frame, and some of the published errors are too small. Compared directly, a Hipparcos and a Gaia position would show motion that is not there. The <strong>HipTyc Catalogue</strong> (v0.5, <a href="https://doi.org/10.5281/zenodo.25732223">doi:10.5281/zenodo.25732223</a>, CC BY-NC 4.0) corrects for this. For 117,955 Hipparcos and 2.5 million Tycho-2 entries it gives the frame correction at the star&#39;s position, and calibrated errors, against Gaia DR4.</p><p>Octofitter downloads the catalogue the first time you use it, and looks your star up. Reading the files needs the Parquet2 package (<code>pkg&gt; add Parquet2</code>):</p><pre><code class="language-julia hljs">using Octofitter, Parquet2
+hip_obs = HipparcosLegacyObs(16537; target=A, blends=(b,), ref=Barycentre)   # ϵ Eridani</code></pre><p>The Hipparcos position is not the best choice for every star. <a href="../api/#Octofitter.hiptyc_row"><code>hiptyc_row</code></a> returns the star&#39;s catalogue row, and its column <code>early_epoch_use</code> says which measurement to use:</p><table><tr><th style="text-align: right"><code>early_epoch_use</code></th><th style="text-align: right">Meaning</th><th style="text-align: right">Observation</th></tr><tr><td style="text-align: right"><code>&quot;hipparcos&quot;</code></td><td style="text-align: right">Hipparcos published a standard single-star solution</td><td style="text-align: right"><a href="../api/#Octofitter.HipparcosLegacyObs"><code>HipparcosLegacyObs</code></a></td></tr><tr><td style="text-align: right"><code>&quot;tycho2&quot;</code></td><td style="text-align: right">It did not, for instance because it saw the star accelerate; use the Tycho-2 position</td><td style="text-align: right"><a href="../api/#Octofitter.TychoLegacyObs"><code>TychoLegacyObs</code></a></td></tr><tr><td style="text-align: right"><code>&quot;none&quot;</code></td><td style="text-align: right">Neither is usable</td><td style="text-align: right"></td></tr></table><p><a href="../api/#Octofitter.legacy_early_epoch_obs"><code>legacy_early_epoch_obs</code></a> follows that advice for you:</p><pre><code class="language-julia hljs">early_obs = legacy_early_epoch_obs(51658; target=A, blends=(B,), ref=Barycentre)   # HD 91312</code></pre><div class="admonition is-info" id="The-Tycho-2-files-are-large-2f3fe20560ec1964"><header class="admonition-header">The Tycho-2 files are large<a class="admonition-anchor" href="#The-Tycho-2-files-are-large-2f3fe20560ec1964" title="Permalink"></a></header><div class="admonition-body"><p>The Hipparcos file is 120 MB. Tycho-2 needs two more, only downloaded if you use it: the catalogue (1.1 GB) and the <em>scan design</em> (730 MB). A Tycho-2 position is an average over every time the satellite&#39;s star mapper crossed the star, and the scan design lists those crossings so that the model can be averaged in the same way.</p></div></div><p>For a star that is only in Tycho-2, use its identifier: <code>TychoLegacyObs(&quot;2752-964-1&quot;; target=A)</code>. If you keep your own copies of the files, all of these functions take their paths as keywords. Please cite the catalogue, and state its version.</p><p>The system block needs a <a href="../gaia-dr4/#dr4-absolute">full absolute frame</a>. For a complete model, see <a href="../rv-dr4/#fit-rv-dr4">Fit RV, Gaia DR4, and Hipparcos</a>.</p><div class="admonition is-warning" id="Gaia-must-enter-only-once-f751bcd79bd2eb58"><header class="admonition-header">Gaia must enter only once<a class="admonition-anchor" href="#Gaia-must-enter-only-once-f751bcd79bd2eb58" title="Permalink"></a></header><div class="admonition-body"><p>HipTyc also lists the long-term proper motion between Hipparcos and Gaia, and its difference from Gaia&#39;s own. Those columns contain Gaia&#39;s catalogue solution, so do not combine them with Gaia epoch astrometry. The two observations above read only the Hipparcos or Tycho-2 side.</p></div></div><h2 id="hipparcos-iad"><a class="docs-heading-anchor" href="#hipparcos-iad">Hipparcos on its own</a><a id="hipparcos-iad-1"></a><a class="docs-heading-anchor-permalink" href="#hipparcos-iad" title="Permalink"></a></h2><p>The rest of this page models the individual Hipparcos measurements. The first example reproduces the catalog values of position, parallax, and proper motion. The second uses Hipparcos to constrain the mass of a directly imaged planet.</p><h3 id="The-frame-offset-block"><a class="docs-heading-anchor" href="#The-frame-offset-block">The frame offset block</a><a id="The-frame-offset-block-1"></a><a class="docs-heading-anchor-permalink" href="#The-frame-offset-block" title="Permalink"></a></h3><p>Hipparcos IAD fits allow you to specify variables for the 5 parameter solutions. This lets you marginalize over Hipparcos IAD reference frame systematics if you&#39;re combining this data with other absolute astrometry. If you only have Hipparcos IAD absolute astrometry, you can just set these to zero or forward the system reference frame ones (like <code>plx</code>):</p><table><tr><th style="text-align: right">Variable</th><th style="text-align: right">Meaning</th><th style="text-align: right">Default</th></tr><tr><td style="text-align: right"><code>iad_Δra</code>, <code>iad_Δdec</code></td><td style="text-align: right">offset from the catalog position, mas</td><td style="text-align: right"><code>~ Uniform(-1000, 1000)</code></td></tr><tr><td style="text-align: right"><code>iad_Δpmra</code>, <code>iad_Δpmdec</code></td><td style="text-align: right">offset from the catalog proper motion, mas/yr</td><td style="text-align: right"><code>~ Uniform(-1000, 1000)</code></td></tr><tr><td style="text-align: right"><code>iad_Δplx</code></td><td style="text-align: right">offset from the system&#39;s <code>plx</code>, mas</td><td style="text-align: right"><code>= 0.0</code></td></tr><tr><td style="text-align: right"><code>iad_pmra</code>, <code>iad_pmdec</code></td><td style="text-align: right">catalog proper motion <strong>plus</strong> the offset</td><td style="text-align: right">derived</td></tr><tr><td style="text-align: right"><code>hip_iad_jitter</code></td><td style="text-align: right">excess per-transit dispersion, added in quadrature</td><td style="text-align: right"><code>~ LogUniform(0.001, 100)</code></td></tr></table><h3 id="Reproduce-Catalog-Values"><a class="docs-heading-anchor" href="#Reproduce-Catalog-Values">Reproduce Catalog Values</a><a id="Reproduce-Catalog-Values-1"></a><a class="docs-heading-anchor-permalink" href="#Reproduce-Catalog-Values" title="Permalink"></a></h3><p>This is the so-called &quot;Nielsen&quot; test from Nielsen et al (2020) and shown in the Orbitize! docs. It re-fits the IAD to get back the original Hipparcos 5-parameter solution as a test.</p><p>We start with a model that contains only the star itself — a single body and no orbits. A lone body simply <em>is</em> the system barycentre, so the only thing the model can do is fit the star&#39;s parallax and proper motion (the &quot;straight-line&quot;, five-parameter sky path).</p><pre><code class="language-julia hljs">using Octofitter
+using Distributions
+using CairoMakie
+using Pigeons
+
+A = Body(
+    name=&quot;A&quot;,
+    variables=@variables begin
+        mass = 1.0   # host mass is not important for this example
+    end
+)
+
+
+hip_obs = Octofitter.HipparcosIADObs(
+    hip_id=21547,
+    target=A,
+    blends=(),
+    ref=Barycentre,
+    renormalize=true, # default: true
+)
+
+sys = System(
+    name=&quot;c_Eri_straight_line&quot;,
+    bodies=[A,],
+    observations=[hip_obs],
+    variables=@variables begin
+        plx ~ Uniform(10, 100)
+    end
+)
+
+model = Octofitter.LogDensityModel(sys)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">LogDensityModel for System c_Eri_straight_line of dimension 6 and 104 epochs with fields .ℓπcallback and .∇ℓπcallback
+</code></pre><p>We can now sample from the model using parallel tempering. This should only take about 15 seconds.</p><pre><code class="language-julia hljs">init_chain = initialize!(model)
+chain, pt = octofit_pigeons(model, n_rounds=7)
+chain</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Chains MCMC chain (128×14×1 Array{Float64, 3}):
+
+Iterations        = 1:1:128
+Number of chains  = 1
+Samples per chain = 128
+Wall duration     = 12.03 seconds
+Compute duration  = 12.03 seconds
+parameters        = plx, A_mass, Hipparcos_IAD_hip_iad_jitter, Hipparcos_IAD_iad_Δra, Hipparcos_IAD_iad_Δdec, Hipparcos_IAD_iad_Δpmra, Hipparcos_IAD_iad_Δpmdec, Hipparcos_IAD_iad_Δplx, Hipparcos_IAD_iad_pmra, Hipparcos_IAD_iad_pmdec
+internals         = loglike, logpost, logprior, pigeons_logpotential
+
+Use `describe(chains)` for summary statistics and quantiles.
+</code></pre><p>Plot the a sample from the posterior:</p><pre><code class="language-julia hljs">Octofitter.hipparcosplot(model, chain)</code></pre><img src="3af71ad5.png" alt="Example block output" width="760" height="620"/><p>We now visualize the model fit compared to the Hipparcos catalog values. The parallax is compared directly; the position and proper motion are compared through the frame offsets, which should recover zero offset and the catalog proper motion respectively:</p><pre><code class="language-julia hljs">using LinearAlgebra, StatsBase
+
+# The catalog five-parameter solution this fit should reproduce.
+hip_sol = hip_obs.hip_sol
+
+comparisons = (
+    (; prop=:plx,                      μ=hip_sol.plx,    σ=hip_sol.e_plx,  label=&quot;plx [mas]&quot;),
+    (; prop=:Hipparcos_IAD_iad_Δra,    μ=0.0,            σ=hip_sol.e_ra,   label=&quot;Δα⋆ [mas]&quot;),
+    (; prop=:Hipparcos_IAD_iad_Δdec,   μ=0.0,            σ=hip_sol.e_de,   label=&quot;Δδ [mas]&quot;),
+    (; prop=:Hipparcos_IAD_iad_pmra,   μ=hip_sol.pm_ra,  σ=hip_sol.e_pmra, label=&quot;μα⋆ [mas/yr]&quot;),
+    (; prop=:Hipparcos_IAD_iad_pmdec,  μ=hip_sol.pm_de,  σ=hip_sol.e_pmde, label=&quot;μδ [mas/yr]&quot;),
+)
+
+fig = Figure(size=(1080, 720))
+ax = nothing
+j = i = 1
+for prop in comparisons
+    global i, j, ax, chain
+    ax = Axis(fig[j, i], xlabel=prop.label)
+    i += 1
+    if i &gt; 3
+        j += 1
+        i = 1
+    end
+    n = Normal(prop.μ, prop.σ)
+    n0, n1 = quantile.(n, (1e-4, 1 - 1e-4))
+    nxs = range(n0, n1, length=200)
+    h = fit(Histogram, chain[prop.prop][:], nbins=55)
+    h = normalize(h, mode=:pdf)
+    barplot!(ax, (h.edges[1][1:end-1] .+ h.edges[1][2:end]) ./ 2, h.weights,
+             gap=0, color=:red, label=&quot;posterior&quot;)
+    lines!(ax, nxs, pdf.(n, nxs), label=&quot;Hipparcos Catalog&quot;, color=:black, linewidth=2)
+end
+Legend(fig[i-1, j+1], ax, tellwidth=false)
+fig</code></pre><img src="e898c6a1.png" alt="Example block output" width="1080" height="720"/><p>Every panel should sit on top of the catalog curve. A 500-sample run of this model recovers HIP 21547&#39;s published five-parameter solution to well within 1σ on all five:</p><table><tr><th style="text-align: right"></th><th style="text-align: right">posterior</th><th style="text-align: right">Hipparcos catalog</th></tr><tr><td style="text-align: right"><code>plx</code> [mas]</td><td style="text-align: right">33.99 ± 0.36</td><td style="text-align: right">33.98 ± 0.34</td></tr><tr><td style="text-align: right"><code>iad_Δra</code> [mas]</td><td style="text-align: right">−0.00 ± 0.28</td><td style="text-align: right">0 ± 0.29</td></tr><tr><td style="text-align: right"><code>iad_Δdec</code> [mas]</td><td style="text-align: right">0.01 ± 0.19</td><td style="text-align: right">0 ± 0.19</td></tr><tr><td style="text-align: right"><code>iad_pmra</code> [mas/yr]</td><td style="text-align: right">44.21 ± 0.33</td><td style="text-align: right">44.22 ± 0.34</td></tr><tr><td style="text-align: right"><code>iad_pmdec</code> [mas/yr]</td><td style="text-align: right">−64.39 ± 0.26</td><td style="text-align: right">−64.39 ± 0.27</td></tr></table><div class="admonition is-info" id="Note-779de3ff3ec56765"><header class="admonition-header">Note<a class="admonition-anchor" href="#Note-779de3ff3ec56765" title="Permalink"></a></header><div class="admonition-body"><p><code>HipparcosIADObs</code> defaults to <code>recalibrate=false</code>, so it reproduces the published catalog data as-is. <code>recalibrate=true</code> applies the recalibration of Brandt, Michalik &amp; Brandt (+0.140 mas on the residuals, 2.25 mas of extra dispersion).</p></div></div><h3 id="Constrain-Planet-Mass"><a class="docs-heading-anchor" href="#Constrain-Planet-Mass">Constrain Planet Mass</a><a id="Constrain-Planet-Mass-1"></a><a class="docs-heading-anchor-permalink" href="#Constrain-Planet-Mass" title="Permalink"></a></h3><p>We now allow the planet to have a non-zero mass and a free orbit. We start by specifying relative astrometry data on the planet, collated by Jason Wang and co. on <a href="http://whereistheplanet.com">whereistheplanet.com</a>.</p><pre><code class="language-julia hljs">astrom_dat = Table(;
+    epoch = [57009.1, 57052.1, 57053.1, 57054.3, 57266.4, 57332.2, 57374.2, 57376.2, 57415.0, 57649.4, 57652.4, 57739.1, 58068.3, 58442.2],
+    sep   = [454.24, 451.81, 456.8, 461.5, 455.1, 452.88, 455.91, 455.01, 454.46, 454.81, 451.43, 449.39, 447.54, 434.22],
+    σ_sep = [1.88, 2.06, 2.57, 23.9, 2.23, 5.41, 6.23, 3.03, 6.03, 2.02, 2.67, 2.15, 3.02, 2.01],
+    pa    = [2.98835, 2.96723, 2.97038, 2.97404, 2.91994, 2.89934, 2.89131, 2.89184, 2.8962, 2.82394, 2.82272, 2.79357, 2.70927, 2.61171],
+    σ_pa  = [0.00401426, 0.00453786, 0.00523599, 0.0523599, 0.00453786, 0.00994838, 0.00994838, 0.00750492, 0.00890118, 0.00453786, 0.00541052, 0.00471239, 0.00680678, 0.00401426]
+)
+
+astrom_obs = RelAstromObs(
+    astrom_dat,
+    target = :b,      # the body the measurement is *of*
+    ref    = :A,      # …and the body it is measured *against*
+    name = &quot;VLT/SPHERE&quot;,
+    variables = @variables begin
+        # Fixed values for this example - could be free variables:
+        jitter = 0        # mas [could use: jitter ~ Uniform(0, 10)]
+        northangle = 0    # radians [could use: northangle ~ Normal(0, deg2rad(1))]
+        platescale = 1    # relative [could use: platescale ~ truncated(Normal(1, 0.01), lower=0)]
+    end
+)</code></pre><p>We specify our full model.</p><pre><code class="language-julia hljs">A_mass = Body(
+    name=&quot;A&quot;,
+    variables=@variables begin
+        mass ~ truncated(Normal(1.75, 0.05), lower=0.03)   # Msol
+    end
+)
+
+planet_b_mass = Body(
+    name=&quot;b&quot;,
+    about=A_mass,
+    variables=@variables begin
+        mass ~ LogUniform(0.1mjup, 100mjup)  # Msol (mjup is a constant, not a unit system)
+        a ~ truncated(Normal(10, 1), lower=0.1)
+        e ~ Uniform(0, 0.99)
+        ω ~ Uniform(0, 2pi)
+        i ~ Sine()
+        Ω ~ Uniform(0, 2pi)
+        θ ~ Uniform(0, 2pi)
+        epoch = 58442.2
+    end
+)
+
+hip_obs_mass = Octofitter.HipparcosIADObs(
+    hip_id=21547,
+    target=A_mass,
+    blends=(planet_b_mass,),
+    ref=Barycentre,
+)
+
+sys_mass = System(
+    name=&quot;cEri&quot;,
+    bodies=[A_mass, planet_b_mass],
+    observations=[hip_obs_mass, astrom_obs],
+    variables=@variables begin
+        plx ~ Uniform(20, 40)
+    end
+)
+
+model = Octofitter.LogDensityModel(sys_mass)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">LogDensityModel for System cEri of dimension 14 and 118 epochs with fields .ℓπcallback and .∇ℓπcallback
+</code></pre><p>Initialize the starting points, and confirm the data are entered correctly:</p><pre><code class="language-julia hljs">init_chain = initialize!(model, (;
+    plx = 34.0,
+    observations = (;
+        Hipparcos_IAD = (;
+            iad_Δra = 0.0,
+            iad_Δdec = 0.0,
+            iad_Δpmra = 0.0,
+            iad_Δpmdec = 0.0,
+        ),
+    ),
+))</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Chains MCMC chain (1000×22×1 Array{Float64, 3}):
+
+Iterations        = 1:1:1000
+Number of chains  = 1
+Samples per chain = 1000
+Wall duration     = 13.82 seconds
+Compute duration  = 13.82 seconds
+parameters        = plx, A_mass, b_mass, b_a, b_e, b_ω, b_i, b_Ω, b_θ, b_epoch, Hipparcos_IAD_hip_iad_jitter, Hipparcos_IAD_iad_Δra, Hipparcos_IAD_iad_Δdec, Hipparcos_IAD_iad_Δpmra, Hipparcos_IAD_iad_Δpmdec, Hipparcos_IAD_iad_Δplx, Hipparcos_IAD_iad_pmra, Hipparcos_IAD_iad_pmdec, VLT_SPHERE_jitter, VLT_SPHERE_northangle, VLT_SPHERE_platescale
+internals         = logpost
+
+Use `describe(chains)` for summary statistics and quantiles.
+</code></pre><p>Now we sample:</p><pre><code class="language-julia hljs">chain, pt = octofit_pigeons(model, n_rounds=8, explorer=SliceSampler())
+chain</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Chains MCMC chain (256×25×1 Array{Float64, 3}):
+
+Iterations        = 1:1:256
+Number of chains  = 1
+Samples per chain = 256
+Wall duration     = 40.03 seconds
+Compute duration  = 40.03 seconds
+parameters        = plx, A_mass, b_mass, b_a, b_e, b_ω, b_i, b_Ω, b_θ, b_epoch, Hipparcos_IAD_hip_iad_jitter, Hipparcos_IAD_iad_Δra, Hipparcos_IAD_iad_Δdec, Hipparcos_IAD_iad_Δpmra, Hipparcos_IAD_iad_Δpmdec, Hipparcos_IAD_iad_Δplx, Hipparcos_IAD_iad_pmra, Hipparcos_IAD_iad_pmdec, VLT_SPHERE_jitter, VLT_SPHERE_northangle, VLT_SPHERE_platescale
+internals         = loglike, logpost, logprior, pigeons_logpotential
+
+Use `describe(chains)` for summary statistics and quantiles.
+</code></pre><pre><code class="language-julia hljs">octoplot(model, chain)</code></pre><img src="7736e03a.png" alt="Example block output" width="620" height="1265"/><p>We see that we constrained both the orbit and the parallax. The mass is not strongly constrained by Hipparcos alone; <code>chain[&quot;b_mass&quot;]</code> is in solar masses, so divide by <code>mjup</code> to read it in Jupiter masses:</p><pre><code class="language-julia hljs">using StatsBase
+mass_mjup = chain[&quot;b_mass&quot;][:] ./ mjup
+println(&quot;b mass [Mjup]: &quot;, round.(quantile(mass_mjup, (0.16, 0.5, 0.84)), digits=2))</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">b mass [Mjup]: (0.26, 1.59, 17.68)</code></pre><h2 id="See-Also"><a class="docs-heading-anchor" href="#See-Also">See Also</a><a id="See-Also-1"></a><a class="docs-heading-anchor-permalink" href="#See-Also" title="Permalink"></a></h2><ul><li><a href="../gaia-dr4/#fit-dr4">Gaia DR4 Epoch Astrometry</a></li><li><a href="../rv-dr4/#fit-rv-dr4">Fit RV, Gaia DR4, and Hipparcos</a></li><li><a href="../astrom-dr4-rv/#astrom-dr4-rv">Astrometry, Gaia DR4, and RV</a></li></ul></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../gaia-dr4/">« Gaia DR4 Epoch Astrometry</a><a class="docs-footer-nextpage" href="../gaia-dr4-simulation/">Simulating Gaia DR4 Data »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Friday 1 January 2027 10:54">Friday 1 January 2027</span>. Using Julia version 1.13.6.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>

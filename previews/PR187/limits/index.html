@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Calculate Detection Limits · Octofitter.jl</title><meta name="title" content="Calculate Detection Limits · Octofitter.jl"/><meta property="og:title" content="Calculate Detection Limits · Octofitter.jl"/><meta property="twitter:title" content="Calculate Detection Limits · Octofitter.jl"/><meta name="description" content="Documentation for Octofitter.jl."/><meta property="og:description" content="Documentation for Octofitter.jl."/><meta property="twitter:description" content="Documentation for Octofitter.jl."/><script data-outdated-warner src="../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL=".."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../assets/documenter.js"></script><script src="../search_index.js"></script><script src="../siteinfo.js"></script><script src="../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../assets/themeswap.js"></script></head><body><div id="documenter"><nav class="docs-sidebar"><a class="docs-logo" href="../"><img src="../assets/logo.png" alt="Octofitter.jl logo"/></a><div class="docs-package-name"><span class="docs-autofit"><a href="../">Octofitter.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../">Home</a></li><li><span class="tocitem">Getting Started</span><ul><li><a class="tocitem" href="../installation/">Installation</a></li><li><a class="tocitem" href="../quick-start/">Quick Start</a></li><li><a class="tocitem" href="../faq/">FAQ</a></li><li><a class="tocitem" href="../migration/">Migration Guide</a></li><li><a class="tocitem" href="../v9-migration/">Migrating to v9</a></li></ul></li><li><span class="tocitem">Tutorials</span><ul><li><input class="collapse-toggle" id="menuitem-3-1" type="checkbox"/><label class="tocitem" for="menuitem-3-1"><span class="docs-label">Relative Astrometry</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../rel-astrom/">Basic Astrom Fit</a></li><li><a class="tocitem" href="../rel-astrom-obs/">Observable Priors</a></li><li><a class="tocitem" href="../fit-coplanar/">Resonant Co-Planar Model</a></li><li><a class="tocitem" href="../thiele-innes/">Thiele-Innes Parameters</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-3-2" type="checkbox"/><label class="tocitem" for="menuitem-3-2"><span class="docs-label">Radial Velocity</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../rv-1/">Basic RV Fit</a></li><li><a class="tocitem" href="../rv-gp/">Gaussian Process</a></li><li><a class="tocitem" href="../rv-multi-planet/">Multiple Planets</a></li><li><a class="tocitem" href="../fit-rv-rel/">Relative RV Data</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-3-3" type="checkbox"/><label class="tocitem" for="menuitem-3-3"><span class="docs-label">Absolute Astrometry</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../gaia-dr4/">Gaia DR4 Epoch Astrometry</a></li><li><a class="tocitem" href="../hipparcos/">Hipparcos and Tycho-2</a></li><li><a class="tocitem" href="../gaia-dr4-simulation/">Simulating Gaia DR4 Data</a></li><li><a class="tocitem" href="../fgs/">Hubble FGS</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-3-4" type="checkbox"/><label class="tocitem" for="menuitem-3-4"><span class="docs-label">Images and More</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../images/">Image Data (de-orbiting)</a></li><li><a class="tocitem" href="../mass-photometry/">Connect Mass and Photometry</a></li><li><a class="tocitem" href="../fit-interfere/">Interferometer Data</a></li><li><a class="tocitem" href="../fit-likemap/">Likelihood Map</a></li><li><a class="tocitem" href="../fit-grav-wide/">GRAVITY Wide Data</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-3-5" type="checkbox" checked/><label class="tocitem" for="menuitem-3-5"><span class="docs-label">Joint Models</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../astrom-dr4-rv/">Astrometry, Gaia DR4, and RV</a></li><li><a class="tocitem" href="../fit-rv-astrom/">RV and Relative Astrometry</a></li><li><a class="tocitem" href="../rv-dr4/">RV, Gaia DR4, and Hipparcos</a></li><li class="is-active"><a class="tocitem" href>Calculate Detection Limits</a><ul class="internal"><li><a class="tocitem" href="#Photometry-Model"><span>Photometry Model</span></a></li><li><a class="tocitem" href="#Gaia-DR4-and-Hipparcos-Data"><span>Gaia DR4 and Hipparcos Data</span></a></li><li><a class="tocitem" href="#Image-Data"><span>Image Data</span></a></li><li><a class="tocitem" href="#Image-and-absolute-astrometry"><span>Image and absolute astrometry</span></a></li></ul></li><li><a class="tocitem" href="../completeness/">Detection Completeness Mapping</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-3-6" type="checkbox"/><label class="tocitem" for="menuitem-3-6"><span class="docs-label">Bayesian Workflows</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../eccentric-or-circular/">Circular or Eccentric? Model Comparison</a></li><li><a class="tocitem" href="../data-simulation/">Generating and Fitting Simulated Data</a></li><li><a class="tocitem" href="../prior-pred/">Prior Predictive Checks</a></li><li><a class="tocitem" href="../post-pred/">Posterior Predictive Checks</a></li><li><a class="tocitem" href="../cross-validation/">Cross Validation</a></li><li><a class="tocitem" href="../sbc/">Simulation Based Calibration</a></li></ul></li></ul></li><li><span class="tocitem">Documentation</span><ul><li><a class="tocitem" href="../python/">Using Python</a></li><li><a class="tocitem" href="../chains/">Chains</a></li><li><a class="tocitem" href="../octoplot/">Orbit plots with <code>octoplot</code></a></li><li><a class="tocitem" href="../rvplot/">Radial velocity figures</a></li><li><a class="tocitem" href="../loading-saving/">Loading and Saving Data</a></li><li><a class="tocitem" href="../samplers/">Sampler</a></li><li><a class="tocitem" href="../parallel-sampling/">Distributed Sampling</a></li><li><a class="tocitem" href="../priors/">Priors</a></li><li><a class="tocitem" href="../orbit-computation/">How Orbits Are Computed</a></li><li><a class="tocitem" href="../derived/">Derived Variables</a></li><li><a class="tocitem" href="../custom-likelihood/">Custom Likelihoods</a></li><li><a class="tocitem" href="../compat-orbitize/">Orbitize! Compatibility</a></li><li><a class="tocitem" href="../api/">Full API Documentation</a></li></ul></li><li><span class="tocitem">Developer Documentation</span><ul><li><a class="tocitem" href="../dev/architecture/">Architecture Overview</a></li></ul></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li><a class="is-disabled">Tutorials</a></li><li><a class="is-disabled">Joint Models</a></li><li class="is-active"><a href>Calculate Detection Limits</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Calculate Detection Limits</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/sefffal/Octofitter.jl" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/sefffal/Octofitter.jl/blob/main/docs/src/limits.md" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><h1 id="detection-limits"><a class="docs-heading-anchor" href="#detection-limits">Detection Limits</a><a id="detection-limits-1"></a><a class="docs-heading-anchor-permalink" href="#detection-limits" title="Permalink"></a></h1><p>This guide shows how to calculate detection limits, in mass, or in photometry, as a function of orbital parameters for different combinations of data.</p><p>There are a few use cases for this:</p><ul><li>Mass limit vs semi-major axis given one or more images and/or contrast curves</li><li>Mass limit vs semi-major axis given an RV non-detection</li><li>Mass limit vs semi-major axis given Gaia DR4 epoch astrometry</li><li>Any combination of the above</li></ul><p>The recipe is the same in every case: build a model in which the companion&#39;s <em>brightness</em> is derived from its <strong>mass</strong> through an evolutionary model, fit the data, and read off which masses survive.</p><div class="admonition is-info" id="About-the-target-and-the-data-on-this-page-bd4a28ce83025e00"><header class="admonition-header">About the target and the data on this page<a class="admonition-anchor" href="#About-the-target-and-the-data-on-this-page-bd4a28ce83025e00" title="Permalink"></a></header><div class="admonition-body"><p>The star is HIP 93185 (HD 176377), a solar-type dwarf 24 pc away. We chose it because Gaia DR4 sees <strong>no</strong> companion: a single star explains its epoch astrometry down to the measurement noise, and its Hipparcos position agrees with Gaia&#39;s motion. The absolute astrometry below is real.</p><p>The L′ contrast image is the example from <a href="../images/#fit-images">Fitting Images</a>. It is a stand-in, not a real observation of this star, and so is the age of 300 Myr we give the star to go with it.</p></div></div><pre><code class="language-julia hljs">using Octofitter
+using OctofitterImages
+using Distributions
+using AstroImages
+using CairoMakie
+using PairPlots
+using Statistics
+using Parquet2   # reads the HipTyc catalogue
+using Pigeons</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi"><span class="sgr33"><span class="sgr1">┌ Warning: </span></span>Module Octofitter with build ID fafbfcfd-ac35-3858-3e8d-be8a87a5574a is missing from the cache.
+<span class="sgr33"><span class="sgr1">│ </span></span>This may mean Octofitter [daf3887e-d01a-44a1-9d7e-98f15c5d69c9] does not support precompilation but is imported by a module that does.
+<span class="sgr33"><span class="sgr1">└ </span></span><span class="sgr90">@ Base loading.jl:2814</span>
+
+  1 dependency had output during precompilation:
+┌ Octofitter → OctofitterParquet2Ext
+│  [Output was shown above]
+└</code></pre><h2 id="Photometry-Model"><a class="docs-heading-anchor" href="#Photometry-Model">Photometry Model</a><a id="Photometry-Model-1"></a><a class="docs-heading-anchor-permalink" href="#Photometry-Model" title="Permalink"></a></h2><p>We will need to decide on an atmosphere model to map image intensities into mass. Here we use the Sonora Bobcat cooling and atmosphere models which will be auto-downloaded by Octofitter:</p><pre><code class="language-julia hljs">const cooling_tracks = Octofitter.sonora_cooling_interpolator()
+const sonora_temp_mass_L = Octofitter.sonora_photometry_interpolator(:Keck_L′)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">(::Octofitter.var&quot;#model_interpolator#893&quot;{Interpolations.FilledExtrapolation{Float64, 2, Interpolations.ScaledInterpolation{Float64, 2, Interpolations.BSplineInterpolation{Float64, 2, Matrix{Float64}, Interpolations.BSpline{Interpolations.Linear{Interpolations.Throw{Interpolations.OnGrid}}}, Tuple{Base.OneTo{Int64}, Base.OneTo{Int64}}}, Interpolations.BSpline{Interpolations.Linear{Interpolations.Throw{Interpolations.OnGrid}}}, Tuple{StepRangeLen{Float64, Base.TwicePrecision{Float64}, Base.TwicePrecision{Float64}, Int64}, StepRangeLen{Float64, Base.TwicePrecision{Float64}, Base.TwicePrecision{Float64}, Int64}}}, Interpolations.BSpline{Interpolations.Linear{Interpolations.Throw{Interpolations.OnGrid}}}, Float64}, Float64, Float64, Float64, Float64, Float64}) (generic function with 1 method)</code></pre><div class="admonition is-warning" id="Masses-are-in-solar-masses-b7f78b55ad985128"><header class="admonition-header">Masses are in solar masses<a class="admonition-anchor" href="#Masses-are-in-solar-masses-b7f78b55ad985128" title="Permalink"></a></header><div class="admonition-body"><p>There is a single mass unit throughout, M⊙, and these interpolators take M⊙ by default. <code>mjup</code> is a plain multiplicative constant, so a Jupiter-mass threshold is written <code>10mjup</code>, <strong>not</strong> <code>10</code> — a bare <code>10</code> means ten solar masses, which lands off the end of the grid and quietly returns <code>NaN</code>. Pass <code>mass_unit=:Mjup</code> to the constructors if you would rather keep a script in Jupiter masses.</p></div></div><h2 id="Gaia-DR4-and-Hipparcos-Data"><a class="docs-heading-anchor" href="#Gaia-DR4-and-Hipparcos-Data">Gaia DR4 and Hipparcos Data</a><a id="Gaia-DR4-and-Hipparcos-Data-1"></a><a class="docs-heading-anchor-permalink" href="#Gaia-DR4-and-Hipparcos-Data" title="Permalink"></a></h2><p>We start with a model that only includes absolute astrometry: Gaia DR4 epoch astrometry, and the star&#39;s Hipparcos position from the HipTyc Catalogue (<a href="https://doi.org/10.5281/zenodo.25732223">doi:10.5281/zenodo.25732223</a>, CC BY-NC 4.0). The <a href="../gaia-dr4/#fit-dr4">Gaia DR4</a> and <a href="../hipparcos/#hiptyc">Hipparcos and Tycho-2</a> tutorials explain how to get both for your own star.</p><pre><code class="language-julia hljs">gaia_id = 2041085973668754176   # HIP 93185
+# For your own star: ccd = read_dr4_epoch_astrometry(&quot;your-download.csv&quot;)
+ccd = tutorial_dr4(gaia_id)
+transits = reduce_dr4_transits(ccd)
+hiptyc = hiptyc_row(93185)   # downloads the HipTyc catalogue file (120 MB) the first time
+(; hiptyc.early_epoch_use, hiptyc.chi2_dpm_g_hg)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">(early_epoch_use = &quot;hipparcos&quot;, chi2_dpm_g_hg = 0.2940442272060827)</code></pre><p>The χ² of the difference between the star&#39;s Gaia proper motion and its mean motion since Hipparcos has two degrees of freedom, so this value is unremarkable: a non-detection.</p><pre><code class="language-julia hljs">A = Body(
+    name=&quot;A&quot;,
+    variables=@variables begin
+        mass = system.M_pri
+        flux_G  = 1.0     # the host defines the contrast scale in each band
+        flux_Hp = 1.0
+    end
+)
+
+B = Body(
+    name=&quot;B&quot;,
+    about=A,
+    variables=@variables begin
+        mass = system.M_sec       # M⊙
+        a ~ LogUniform(1, 65)
+        e ~ Uniform(0,0.9)
+        ω ~ Uniform(0,2pi)
+        i ~ Sine()                # The Sine() distribution is defined by Octofitter
+        Ω ~ Uniform(0,2pi)
+        θ ~ Uniform(0,2pi)
+        epoch = 57423.0
+        flux_G  = 0.0             # dark to Gaia...
+        flux_Hp = 0.0             # ...and to Hipparcos
+    end
+)
+
+gaia_obs = GaiaDR4AstromObs(transits;
+    target = Photocentre(:G), ref = Barycentre, name = &quot;GaiaDR4&quot;, bp_rp = 0.76)
+hip_obs = HipparcosLegacyObs(hiptyc; target = A, blends = (B,), ref = Barycentre)</code></pre><p>Comparing positions 26 years apart needs a <a href="../gaia-dr4/#dr4-absolute">full absolute frame</a>. We sample the <strong>star&#39;s</strong> position and motion, which is what Gaia measures, and let <a href="../api/#Octofitter.AnchoredFrame"><code>AnchoredFrame</code></a> derive the barycentre&#39;s. That matters in a search for limits: a massive companion on a wide orbit moves the barycentre far from the star, and sampling the barycentre directly mixes badly just there.</p><pre><code class="language-julia hljs">ra0, dec0 = first(transits.ra0), first(transits.dec0)   # DR4&#39;s reference point for this star
+
+frame(variables) = AnchoredFrame(A;
+    ref_epoch = 57936.375,              # J2017.5, the reference epoch of Gaia DR4
+    window = extrema(transits.epoch),   # &quot;motion&quot; means the mean motion during DR4
+    variables)
+
+sys_astrom = System(
+    name=&quot;limits_astrom&quot;,
+    bodies=[A, B],
+    observations=[gaia_obs, hip_obs],
+    variables=frame(@variables begin
+        M_pri ~ truncated(Normal(1.0, 0.05), lower=0.1, upper=3)    # M⊙
+        M_sec ~ LogUniform(0.2mjup, 65mjup)                # M⊙ -- note the units!
+
+        plx_A ~ Uniform(35, 50)
+        Δra_A  ~ Normal(0, 1000)       # mas from the reference point
+        Δdec_A ~ Normal(0, 1000)
+        ra_A  = $ra0 + Δra_A / (3.6e6 * cosd($dec0))
+        dec_A = $dec0 + Δdec_A / 3.6e6
+        # Wide priors on the star&#39;s proper motion: the data constrain these.
+        pmra_A  ~ Uniform(-44, 156)
+        pmdec_A ~ Uniform(94, 294)
+        rv_A = $(1e3 * hiptyc.rv_used)   # m/s
+    end)
+)
+model_astrom = Octofitter.LogDensityModel(sys_astrom)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">LogDensityModel for System limits_astrom of dimension 20 and 108 epochs with fields .ℓπcallback and .∇ℓπcallback
+</code></pre><p>Sample:</p><pre><code class="language-julia hljs">init_astrom = initialize!(model_astrom)
+chain_astrom, pt = octofit_pigeons(model_astrom, n_chains=32, n_chains_variational=0, variational=nothing, explorer=SliceSampler(), n_rounds=11)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi"><span class="sgr36"><span class="sgr1">┌ Info: </span></span>Starting values not provided for all parameters! Guessing starting point using global optimization:
+<span class="sgr36"><span class="sgr1">│ </span></span>  num_params = 20
+<span class="sgr36"><span class="sgr1">└ </span></span>  num_fixed = 0
+<span class="sgr36"><span class="sgr1">┌ Info: </span></span>Found sample of initial positions
+<span class="sgr36"><span class="sgr1">│ </span></span>  logpost_range = (152.8325269059034, 160.54054612604463)
+<span class="sgr36"><span class="sgr1">└ </span></span>  mean_logpost = 155.96096320018844
+<span class="sgr36"><span class="sgr1">[ Info: </span></span>Sampler running with multiple threads     : true
+<span class="sgr36"><span class="sgr1">[ Info: </span></span>Likelihood evaluated with multiple threads: false
+<span class="sgr36"><span class="sgr1">[ Info: </span></span>[limits_astrom] observing_geometry = true (user)
+<span class="sgr36"><span class="sgr1">[ Info: </span></span>[limits_astrom] barycentric_lighttime = false (user)
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  scans     restarts      Λ        time(s)    allc(B)  log(Z₁/Z₀)   min(α)     mean(α)    min(αₑ)   mean(αₑ)
+────────── ────────── ────────── ────────── ────────── ────────── ────────── ────────── ────────── ──────────
+        2          0       3.65       0.42   6.84e+05  -8.97e+08          0      0.882          1          1
+        4          0        9.1      0.749   8.44e+05   -2.7e+04          0      0.706      0.996          1
+        8          0       10.2       1.25   7.23e+05  -5.44e+06          0      0.672          1          1
+       16          0       11.2        2.6   1.37e+06       -130  2.46e-231      0.638          1          1
+       32          0       12.2       5.03    2.6e+06       92.9   7.21e-32      0.607      0.999          1
+       64          0       13.2       9.62   5.03e+06       7.48  7.73e-102      0.574          1          1
+      128          0       13.4       19.5   9.68e+06       77.3   3.07e-42      0.566          1          1
+      256          0       14.3       39.4    1.9e+07        113   3.33e-06       0.54          1          1
+      512          0         15       78.6   3.73e+07        117    0.00856      0.517          1          1
+ 1.02e+03          1       15.2        157   7.39e+07        117     0.0122      0.508          1          1
+ 2.05e+03         14       15.7        311   1.47e+08        116     0.0423      0.493          1          1
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────</code></pre><p>Plot the marginal mass vs. semi-major axis posterior with contours using PairPlots.jl. Note that <code>B_mass</code> is in solar masses, so we convert for the plot:</p><pre><code class="language-julia hljs">pairplot(
+    PairPlots.Series(
+        (;
+            sma=log10.(chain_astrom[:B_a][:],),
+            mass=log10.(chain_astrom[:B_mass][:] ./ mjup),
+        ),
+        label=&quot;DR4 + Hipparcos&quot;,
+        color=Makie.wong_colors()[1],
+    )=&gt;(
+        PairPlots.Scatter(markersize=3,alpha=0.35),
+        PairPlots.Contour(sigmas=[1,3]),
+        PairPlots.MarginStepHist(),
+    ),
+    labels=Dict(
+        :sma=&gt;&quot;log₁₀ Semi-major axis [au]&quot;,
+        :mass=&gt;&quot;log₁₀ Mass [Mⱼᵤₚ]&quot;
+    )
+)</code></pre><img src="ab3c285e.png" alt="Example block output" width="584" height="418"/><p>The empty corner is what the data rule out. As a number, here is the mass below which 95% of the posterior lies, in bins of semi-major axis:</p><pre><code class="language-julia hljs">upper_limits(chain) = map([(1,4), (4,16), (16,32), (32,65)]) do (lo, hi)
+    inbin = lo .&lt;= vec(chain[:B_a]) .&lt; hi
+    (; a_au=&quot;$(lo)–$(hi)&quot;, draws=count(inbin),
+       mass95_mjup=round(quantile(vec(chain[:B_mass])[inbin] ./ mjup, 0.95), sigdigits=2))
+end
+DataFrame(upper_limits(chain_astrom))</code></pre><div><div style = "float: left;"><span>4×3 DataFrame</span></div><div style = "clear: both;"></div></div><div class = "data-frame" style = "overflow-x: scroll;"><table class = "data-frame" style = "margin-bottom: 6px;"><thead><tr class = "columnLabelRow"><th class = "stubheadLabel" style = "font-weight: bold; text-align: right;">Row</th><th style = "text-align: left;">a_au</th><th style = "text-align: left;">draws</th><th style = "text-align: left;">mass95_mjup</th></tr><tr class = "columnLabelRow"><th class = "stubheadLabel" style = "font-weight: bold; text-align: right;"></th><th title = "String" style = "text-align: left;">String</th><th title = "Int64" style = "text-align: left;">Int64</th><th title = "Float64" style = "text-align: left;">Float64</th></tr></thead><tbody><tr class = "dataRow"><td class = "rowLabel" style = "font-weight: bold; text-align: right;">1</td><td style = "text-align: left;">1–4</td><td style = "text-align: right;">153</td><td style = "text-align: right;">0.47</td></tr><tr class = "dataRow"><td class = "rowLabel" style = "font-weight: bold; text-align: right;">2</td><td style = "text-align: left;">4–16</td><td style = "text-align: right;">295</td><td style = "text-align: right;">0.74</td></tr><tr class = "dataRow"><td class = "rowLabel" style = "font-weight: bold; text-align: right;">3</td><td style = "text-align: left;">16–32</td><td style = "text-align: right;">516</td><td style = "text-align: right;">2.4</td></tr><tr class = "dataRow"><td class = "rowLabel" style = "font-weight: bold; text-align: right;">4</td><td style = "text-align: left;">32–65</td><td style = "text-align: right;">1084</td><td style = "text-align: right;">7.5</td></tr></tbody></table></div><p>Within 16 AU, Gaia rules out planets heavier than Jupiter. Further out, the orbit takes much longer than Gaia&#39;s five years, and its pull looks like a constant proper motion. The Hipparcos position then helps, because a star that is being pulled does not keep the same proper motion for 26 years.</p><div class="admonition is-info" id="Limits-depend-on-the-mass-prior-1a9423c971f073b4"><header class="admonition-header">Limits depend on the mass prior<a class="admonition-anchor" href="#Limits-depend-on-the-mass-prior-1a9423c971f073b4" title="Permalink"></a></header><div class="admonition-body"><p>This is a 95% credible limit under a log-uniform mass prior that starts at 0.2 M&lt;sub&gt;jup&lt;/sub&gt;. Where the data say little, it mostly reflects the prior. For a limit that does not depend on it, inject companions and count how many are recovered: see <a href="../completeness/#completeness">Detection Completeness Mapping</a>.</p></div></div><h2 id="Image-Data"><a class="docs-heading-anchor" href="#Image-Data">Image Data</a><a id="Image-Data-1"></a><a class="docs-heading-anchor-permalink" href="#Image-Data" title="Permalink"></a></h2><p>Now the same star, with an L′-band contrast image instead. This is where the flux/band unification pays off: the companion&#39;s brightness is a <strong>body</strong> variable, <code>flux_L</code>, derived from its mass — so the image constrains the mass directly.</p><pre><code class="language-julia hljs">download(
+    &quot;https://github.com/sefffal/Octofitter.jl/raw/main/docs/image-examples-1.fits&quot;,
+    &quot;image-examples-1.fits&quot;
+)
+image = AstroImages.load(&quot;image-examples-1.fits&quot;).*2e-7 # units of contrast
+
+# This example image has a planet in it. We want to show a non-detection, so we cover the
+# planet with the patch of noise on the opposite side of the star.
+pixels = collect(image)
+planet = argmax(replace(pixels, NaN =&gt; -Inf))
+opposite = reverse(pixels)
+for I in CartesianIndices(pixels)
+    if hypot(Tuple(I - planet)...) &lt; 12
+        image[I] = opposite[I]
+    end
+end
+
+img_dat_table = Table([
+     (image=AstroImages.recenter(image), platescale=4.0, epoch=57423.6),
+])</code></pre><pre><code class="language-julia hljs">B_img = Body(
+    name=&quot;B&quot;,
+    about=A,
+    variables=@variables begin
+        mass = system.M_sec
+
+        # Calculate companion temperature from the cooling track and its mass
+        tempK = $cooling_tracks(system.age, mass)
+        # Calculate absolute magnitude
+        abs_mag_L = $sonora_temp_mass_L(tempK, mass)
+        # Deal with out-of-grid values by clamping to grid max and min.
+        # NB: the threshold is `10mjup`, not `10` -- masses are in M⊙.
+        abs_mag_L′ = if isfinite(abs_mag_L)
+            abs_mag_L
+        elseif mass &gt; 10mjup
+            8.2 # jump to absurdly bright
+        else
+            25.0 # jump to absurdly dim
+        end
+        # Apparent magnitude at the system&#39;s distance, relative to the star&#39;s
+        rel_mag_L = abs_mag_L′ + 5log10(1000/system.plx_A) - 5 - system.star_mag_L
+        # Convert to contrast -- the same units as the image. This
+        # 10^(-0.4 Δmag) step is what makes `flux_L` a *linear* flux.
+        flux_L = 10.0^(rel_mag_L/-2.5)
+
+        a ~ LogUniform(1, 65)
+        e ~ Uniform(0,0.9)
+        ω ~ Uniform(0,2pi)
+        i ~ Sine()
+        Ω ~ Uniform(0,2pi)
+        θ ~ Uniform(0,2pi)
+        epoch = 57423.6
+        flux_G  = 0.0
+        flux_Hp = 0.0
+    end
+)
+
+image_data = ImageObs(
+    img_dat_table,
+    targets = (B_img,),
+    ref     = A,
+    band    = :L,
+    name    = &quot;imgdat-sim&quot;,
+    variables=@variables begin
+        # Optional parameters for marginalizing over instrument systematics:
+        # Platescale uncertainty multiplier [could use: platescale ~ truncated(Normal(1, 0.01), lower=0)]
+        platescale = 1.0
+        # North angle offset in radians [could use: northangle ~ Normal(0, deg2rad(1))]
+        northangle = 0.0
+    end
+)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi"><span class="sgr36"><span class="sgr1">[ Info: </span></span>Measuring contrast from image</code></pre><pre><code class="language-julia hljs">A_img = Body(
+    name=&quot;A&quot;,
+    variables=@variables begin
+        mass = system.M_pri
+    end
+)
+
+HD_img = System(
+    name=&quot;limits_img&quot;,
+    bodies=[A_img, B_img],
+    observations=[image_data],
+    variables=@variables begin
+        # age ~ truncated(Normal(40, 15),lower=0, upper=200)
+        age = 300                                          # Myr
+        M_pri ~ truncated(Normal(1.0, 0.05), lower=0.1)    # M⊙
+        # Mass of the secondary.
+        # Make sure to pick only a mass range that is covered by your models.
+        M_sec ~ LogUniform(0.55mjup, 65mjup)               # M⊙
+        plx_A ~ truncated(Normal(41.7, 0.1), lower=0.1)
+        plx = plx_A
+        star_mag_L = 5.3                                   # the star&#39;s apparent L′ magnitude
+    end
+)
+model_img = Octofitter.LogDensityModel(HD_img)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">LogDensityModel for System limits_img of dimension 9 and 1 epochs with fields .ℓπcallback and .∇ℓπcallback
+</code></pre><pre><code class="language-julia hljs">init_img = initialize!(model_img)
+chain_img, pt = octofit_pigeons(model_img, n_chains=8, n_chains_variational=8, n_rounds=10)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi"><span class="sgr36"><span class="sgr1">┌ Info: </span></span>Starting values not provided for all parameters! Guessing starting point using global optimization:
+<span class="sgr36"><span class="sgr1">│ </span></span>  num_params = 9
+<span class="sgr36"><span class="sgr1">└ </span></span>  num_fixed = 0
+<span class="sgr36"><span class="sgr1">┌ Info: </span></span>Found sample of initial positions
+<span class="sgr36"><span class="sgr1">│ </span></span>  logpost_range = (-9.028848891566284, -2.381408659390937)
+<span class="sgr36"><span class="sgr1">└ </span></span>  mean_logpost = -6.378200382702276
+<span class="sgr36"><span class="sgr1">[ Info: </span></span>Sampler running with multiple threads     : true
+<span class="sgr36"><span class="sgr1">[ Info: </span></span>Likelihood evaluated with multiple threads: false
+<span class="sgr36"><span class="sgr1">[ Info: </span></span>[limits_img] observing_geometry = true (user)
+<span class="sgr36"><span class="sgr1">[ Info: </span></span>[limits_img] barycentric_lighttime = true (user)
+<span class="sgr36"><span class="sgr1">[ Info: </span></span>[limits_img] observing_geometry = true (user)
+<span class="sgr36"><span class="sgr1">[ Info: </span></span>[limits_img] barycentric_lighttime = true (user)
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  scans     restarts      Λ        Λ_var      time(s)    allc(B)  log(Z₁/Z₀)   min(α)     mean(α)    min(αₑ)   mean(αₑ)
+────────── ────────── ────────── ────────── ────────── ────────── ────────── ────────── ────────── ────────── ──────────
+        2          0       1.38       1.24      0.753   9.15e+06       -801          0      0.825          1          1
+        4          0       1.15       1.38     0.0215   1.45e+05       -208  7.99e-181      0.832          1          1
+        8          1       1.83      0.991     0.0459   2.58e+05      -0.76     0.0683      0.812          1          1
+       16          1       1.77      0.994      0.098   4.62e+05     -0.834      0.487      0.816          1          1
+       32          6       1.53       1.91      0.192   8.27e+05      -1.57       0.56      0.771          1          1
+       64         23       1.29      0.665      0.839   2.48e+07      -1.68      0.566       0.87          1          1
+      128         55       1.47      0.606      0.917   2.98e+07      -1.49      0.617      0.862          1          1
+      256        115       1.56       0.55       1.45   5.92e+07      -1.49      0.636       0.86          1          1
+      512        227       1.64      0.592       3.04   1.18e+08      -1.53      0.709      0.851          1          1
+ 1.02e+03        496        1.6      0.606       6.01   2.36e+08      -1.57      0.712      0.853          1          1
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+<span class="sgr36"><span class="sgr1">┌ Info: </span></span>22 of 8901555 log-density evaluations (0.00025%) fell outside the model&#39;s domain and were rejected (scored -Inf):
+<span class="sgr36"><span class="sgr1">│ </span></span>    22 × orbit construction: body :A has a non-finite mass (Inf). Every barycentre in the system is a mass-weighted average, so no body&#39;s position is defined. If this came from a sampler, t
+<span class="sgr36"><span class="sgr1">└ </span></span>This is normal if those are real limits of the model. `Octofitter.rejection_summary()` has the tracebacks.</code></pre><p>Plot mass vs. semi-major axis posterior:</p><pre><code class="language-julia hljs">vis_layers = (
+    PairPlots.Contour(sigmas=[1,3]),
+    PairPlots.MarginStepHist(),
+)
+pairplot(
+    PairPlots.Series(
+        (;
+            sma=log10.(chain_astrom[:B_a][:],),
+            mass=log10.(chain_astrom[:B_mass][:] ./ mjup),
+        ),
+        label=&quot;DR4 + Hipparcos&quot;,
+        color=Makie.wong_colors()[1],
+    )=&gt;vis_layers,
+    PairPlots.Series(
+        (;
+            sma=log10.(chain_img[:B_a][:],),
+            mass=log10.(chain_img[:B_mass][:] ./ mjup),
+        ),
+        label=&quot;image&quot;,
+        color=Makie.wong_colors()[2],
+    )=&gt;vis_layers,
+    labels=Dict(
+        :sma=&gt;&quot;log₁₀ Semi-major axis [au]&quot;,
+        :mass=&gt;&quot;log₁₀ Mass [Mⱼᵤₚ]&quot;
+    )
+)</code></pre><img src="c8ba269b.png" alt="Example block output" width="584" height="418"/><h2 id="Image-and-absolute-astrometry"><a class="docs-heading-anchor" href="#Image-and-absolute-astrometry">Image and absolute astrometry</a><a id="Image-and-absolute-astrometry-1"></a><a class="docs-heading-anchor-permalink" href="#Image-and-absolute-astrometry" title="Permalink"></a></h2><p>Combining the two is just a matter of listing all the observations on the system. Observations are a flat list and each names its own references, so there is nothing else to wire up.</p><pre><code class="language-julia hljs">sys_both = System(
+    name=&quot;limits_both&quot;,
+    bodies=[A, B_img],
+    observations=[image_data, gaia_obs, hip_obs],
+    variables=frame(@variables begin
+        age = 300                                          # Myr
+        M_pri ~ truncated(Normal(1.0, 0.05), lower=0.1, upper=3)
+        M_sec ~ LogUniform(0.55mjup, 65mjup)
+        star_mag_L = 5.3
+
+        plx_A ~ Uniform(35, 50)
+        Δra_A  ~ Normal(0, 1000)
+        Δdec_A ~ Normal(0, 1000)
+        ra_A  = $ra0 + Δra_A / (3.6e6 * cosd($dec0))
+        dec_A = $dec0 + Δdec_A / 3.6e6
+        pmra_A  ~ Uniform(-44, 156)
+        pmdec_A ~ Uniform(94, 294)
+        rv_A = $(1e3 * hiptyc.rv_used)
+    end)
+)
+model_both = Octofitter.LogDensityModel(sys_both)
+
+init_both = initialize!(model_both)
+chain_both, pt = octofit_pigeons(model_both, n_chains=32, n_chains_variational=0, variational=nothing, explorer=SliceSampler(), n_rounds=11)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi"><span class="sgr36"><span class="sgr1">[ Info: </span></span>[limits_both] barycentric_lighttime = false (data): GaiaDR4AstromObs, HipparcosLegacyObs are catalog data reduced with the light-time-free standard model, and are propagated with the same model (Butkevich &amp; Lindegren 2014, Sects. 5.5, 6.1)
+<span class="sgr36"><span class="sgr1">[ Info: </span></span>[limits_both] observing_geometry = true (auto): &quot;HipLegacy&quot; does not report comparable predictions — over 300 prior draws (seed 0xc70f177e5000001)
+<span class="sgr36"><span class="sgr1">[ Info: </span></span>Preparing model
+<span class="sgr36"><span class="sgr1">┌ Info: </span></span>Determined number of free variables
+<span class="sgr36"><span class="sgr1">└ </span></span>  D = 20
+<span class="sgr36"><span class="sgr1">┌ Info: </span></span>Determined number type
+<span class="sgr36"><span class="sgr1">└ </span></span>  T = Float64
+ℓπcallback(θ): 0.000142 seconds
+∇ℓπcallback(θ): 16.705279 seconds (15.38 M allocations: 710.606 MiB, 2.23% gc time, 99.97% compilation time)
+<span class="sgr36"><span class="sgr1">┌ Info: </span></span>Starting values not provided for all parameters! Guessing starting point using global optimization:
+<span class="sgr36"><span class="sgr1">│ </span></span>  num_params = 20
+<span class="sgr36"><span class="sgr1">└ </span></span>  num_fixed = 0
+<span class="sgr36"><span class="sgr1">┌ Info: </span></span>Found sample of initial positions
+<span class="sgr36"><span class="sgr1">│ </span></span>  logpost_range = (146.1573647839307, 165.40586698309698)
+<span class="sgr36"><span class="sgr1">└ </span></span>  mean_logpost = 158.42725277209078
+<span class="sgr36"><span class="sgr1">[ Info: </span></span>Sampler running with multiple threads     : true
+<span class="sgr36"><span class="sgr1">[ Info: </span></span>Likelihood evaluated with multiple threads: false
+<span class="sgr36"><span class="sgr1">[ Info: </span></span>[limits_both] observing_geometry = true (user)
+<span class="sgr36"><span class="sgr1">[ Info: </span></span>[limits_both] barycentric_lighttime = false (user)
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  scans     restarts      Λ        time(s)    allc(B)  log(Z₁/Z₀)   min(α)     mean(α)    min(αₑ)   mean(αₑ)
+────────── ────────── ────────── ────────── ────────── ────────── ────────── ────────── ────────── ──────────
+        2          0       4.97      0.387   6.82e+05  -8.97e+08          0       0.84          1          1
+        4          0       7.91      0.694   8.53e+05  -3.33e+04          0      0.745          1          1
+        8          0       9.87       1.27   7.31e+05  -4.11e+06          0      0.682          1          1
+       16          0       11.1        2.6   1.39e+06       -133  7.86e-233      0.641      0.999          1
+       32          0       12.3       5.06   2.63e+06       85.6   6.03e-35      0.602          1          1
+       64          0       12.8       10.1   5.06e+06       -205  3.64e-287      0.587          1          1
+      128          0       13.8       20.6    9.7e+06       63.5   1.05e-53      0.556          1          1
+      256          0       14.5       40.6   1.91e+07       93.2   2.39e-25      0.531          1          1
+      512          0         15       80.5   3.75e+07        117   0.000964      0.517          1          1
+ 1.02e+03          1       15.4        161   7.44e+07        116    0.00809      0.505          1          1
+ 2.05e+03          9       15.8        323   1.49e+08        116     0.0221      0.491          1          1
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────</code></pre><p>Compare all three posteriors to see limits. Close to the star the astrometry is the more sensitive, and on wide orbits the image is. Together they leave only light companions. (The image limits stop at 0.55 M&lt;sub&gt;jup&lt;/sub&gt;, where the range of the evolutionary model ends.)</p><pre><code class="language-julia hljs">vis_layers = (
+    PairPlots.Contour(sigmas=[1,3]),
+    PairPlots.MarginStepHist(),
+)
+pairplot(
+    PairPlots.Series(
+        (;
+            sma=log10.(chain_astrom[:B_a][:],),
+            mass=log10.(chain_astrom[:B_mass][:] ./ mjup),
+        ),
+        label=&quot;DR4 + Hipparcos&quot;,
+        color=Makie.wong_colors()[1],
+    )=&gt;vis_layers,
+    PairPlots.Series(
+        (;
+            sma=log10.(chain_img[:B_a][:],),
+            mass=log10.(chain_img[:B_mass][:] ./ mjup),
+        ),
+        label=&quot;image&quot;,
+        color=Makie.wong_colors()[2],
+    )=&gt;vis_layers,
+        PairPlots.Series(
+        (;
+            sma=log10.(chain_both[:B_a][:],),
+            mass=log10.(chain_both[:B_mass][:] ./ mjup),
+        ),
+        label=&quot;both&quot;,
+        color=Makie.wong_colors()[3],
+    )=&gt;vis_layers,
+    labels=Dict(
+        :sma=&gt;&quot;log₁₀ Semi-major axis [au]&quot;,
+        :mass=&gt;&quot;log₁₀ Mass [Mⱼᵤₚ]&quot;
+    )
+)</code></pre><img src="5cf6b939.png" alt="Example block output" width="584" height="418"/><p>For a systematic version of this analysis — injecting companions on a grid of mass and separation and measuring what fraction are recovered — see <a href="../completeness/#completeness">Detection Completeness Mapping</a>.</p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../rv-dr4/">« RV, Gaia DR4, and Hipparcos</a><a class="docs-footer-nextpage" href="../completeness/">Detection Completeness Mapping »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Friday 1 January 2027 10:54">Friday 1 January 2027</span>. Using Julia version 1.13.6.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>

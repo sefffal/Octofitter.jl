@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Simulating Gaia DR4 Data · Octofitter.jl</title><meta name="title" content="Simulating Gaia DR4 Data · Octofitter.jl"/><meta property="og:title" content="Simulating Gaia DR4 Data · Octofitter.jl"/><meta property="twitter:title" content="Simulating Gaia DR4 Data · Octofitter.jl"/><meta name="description" content="Documentation for Octofitter.jl."/><meta property="og:description" content="Documentation for Octofitter.jl."/><meta property="twitter:description" content="Documentation for Octofitter.jl."/><script data-outdated-warner src="../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL=".."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../assets/documenter.js"></script><script src="../search_index.js"></script><script src="../siteinfo.js"></script><script src="../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../assets/themeswap.js"></script></head><body><div id="documenter"><nav class="docs-sidebar"><a class="docs-logo" href="../"><img src="../assets/logo.png" alt="Octofitter.jl logo"/></a><div class="docs-package-name"><span class="docs-autofit"><a href="../">Octofitter.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../">Home</a></li><li><span class="tocitem">Getting Started</span><ul><li><a class="tocitem" href="../installation/">Installation</a></li><li><a class="tocitem" href="../quick-start/">Quick Start</a></li><li><a class="tocitem" href="../faq/">FAQ</a></li><li><a class="tocitem" href="../migration/">Migration Guide</a></li><li><a class="tocitem" href="../v9-migration/">Migrating to v9</a></li></ul></li><li><span class="tocitem">Tutorials</span><ul><li><input class="collapse-toggle" id="menuitem-3-1" type="checkbox"/><label class="tocitem" for="menuitem-3-1"><span class="docs-label">Relative Astrometry</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../rel-astrom/">Basic Astrom Fit</a></li><li><a class="tocitem" href="../rel-astrom-obs/">Observable Priors</a></li><li><a class="tocitem" href="../fit-coplanar/">Resonant Co-Planar Model</a></li><li><a class="tocitem" href="../thiele-innes/">Thiele-Innes Parameters</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-3-2" type="checkbox"/><label class="tocitem" for="menuitem-3-2"><span class="docs-label">Radial Velocity</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../rv-1/">Basic RV Fit</a></li><li><a class="tocitem" href="../rv-gp/">Gaussian Process</a></li><li><a class="tocitem" href="../rv-multi-planet/">Multiple Planets</a></li><li><a class="tocitem" href="../fit-rv-rel/">Relative RV Data</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-3-3" type="checkbox" checked/><label class="tocitem" for="menuitem-3-3"><span class="docs-label">Absolute Astrometry</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../gaia-dr4/">Gaia DR4 Epoch Astrometry</a></li><li><a class="tocitem" href="../hipparcos/">Hipparcos and Tycho-2</a></li><li class="is-active"><a class="tocitem" href>Simulating Gaia DR4 Data</a><ul class="internal"><li><a class="tocitem" href="#Setup"><span>Setup</span></a></li><li><a class="tocitem" href="#Scan-geometry-and-noise-from-a-real-star"><span>Scan geometry and noise from a real star</span></a></li><li><a class="tocitem" href="#Define-the-Model"><span>Define the Model</span></a></li><li><a class="tocitem" href="#Simulating-a-Planet"><span>Simulating a Planet</span></a></li><li><a class="tocitem" href="#Generate-Synthetic-Data"><span>Generate Synthetic Data</span></a></li><li><a class="tocitem" href="#Generate-synthetic-system-with-simulated-data"><span>Generate synthetic system with simulated data</span></a></li><li><a class="tocitem" href="#Fit-simulated-data"><span>Fit simulated data</span></a></li><li><a class="tocitem" href="#dr4-multi-source"><span>Fitting multiple bound sources</span></a></li></ul></li><li><a class="tocitem" href="../fgs/">Hubble FGS</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-3-4" type="checkbox"/><label class="tocitem" for="menuitem-3-4"><span class="docs-label">Images and More</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../images/">Image Data (de-orbiting)</a></li><li><a class="tocitem" href="../mass-photometry/">Connect Mass and Photometry</a></li><li><a class="tocitem" href="../fit-interfere/">Interferometer Data</a></li><li><a class="tocitem" href="../fit-likemap/">Likelihood Map</a></li><li><a class="tocitem" href="../fit-grav-wide/">GRAVITY Wide Data</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-3-5" type="checkbox"/><label class="tocitem" for="menuitem-3-5"><span class="docs-label">Joint Models</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../astrom-dr4-rv/">Astrometry, Gaia DR4, and RV</a></li><li><a class="tocitem" href="../fit-rv-astrom/">RV and Relative Astrometry</a></li><li><a class="tocitem" href="../rv-dr4/">RV, Gaia DR4, and Hipparcos</a></li><li><a class="tocitem" href="../limits/">Calculate Detection Limits</a></li><li><a class="tocitem" href="../completeness/">Detection Completeness Mapping</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-3-6" type="checkbox"/><label class="tocitem" for="menuitem-3-6"><span class="docs-label">Bayesian Workflows</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../eccentric-or-circular/">Circular or Eccentric? Model Comparison</a></li><li><a class="tocitem" href="../data-simulation/">Generating and Fitting Simulated Data</a></li><li><a class="tocitem" href="../prior-pred/">Prior Predictive Checks</a></li><li><a class="tocitem" href="../post-pred/">Posterior Predictive Checks</a></li><li><a class="tocitem" href="../cross-validation/">Cross Validation</a></li><li><a class="tocitem" href="../sbc/">Simulation Based Calibration</a></li></ul></li></ul></li><li><span class="tocitem">Documentation</span><ul><li><a class="tocitem" href="../python/">Using Python</a></li><li><a class="tocitem" href="../chains/">Chains</a></li><li><a class="tocitem" href="../octoplot/">Orbit plots with <code>octoplot</code></a></li><li><a class="tocitem" href="../rvplot/">Radial velocity figures</a></li><li><a class="tocitem" href="../loading-saving/">Loading and Saving Data</a></li><li><a class="tocitem" href="../samplers/">Sampler</a></li><li><a class="tocitem" href="../parallel-sampling/">Distributed Sampling</a></li><li><a class="tocitem" href="../priors/">Priors</a></li><li><a class="tocitem" href="../orbit-computation/">How Orbits Are Computed</a></li><li><a class="tocitem" href="../derived/">Derived Variables</a></li><li><a class="tocitem" href="../custom-likelihood/">Custom Likelihoods</a></li><li><a class="tocitem" href="../compat-orbitize/">Orbitize! Compatibility</a></li><li><a class="tocitem" href="../api/">Full API Documentation</a></li></ul></li><li><span class="tocitem">Developer Documentation</span><ul><li><a class="tocitem" href="../dev/architecture/">Architecture Overview</a></li></ul></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li><a class="is-disabled">Tutorials</a></li><li><a class="is-disabled">Absolute Astrometry</a></li><li class="is-active"><a href>Simulating Gaia DR4 Data</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Simulating Gaia DR4 Data</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/sefffal/Octofitter.jl" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/sefffal/Octofitter.jl/blob/main/docs/src/gaia-dr4-simulation.md" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><h1 id="data-simulation-dr4"><a class="docs-heading-anchor" href="#data-simulation-dr4">Simulating and Fitting Gaia DR4 Data</a><a id="data-simulation-dr4-1"></a><a class="docs-heading-anchor-permalink" href="#data-simulation-dr4" title="Permalink"></a></h1><p>This tutorial demonstrates how to use Octofitter to simulate Gaia DR4 data for a particular target. </p><p><strong>Before reading this, take a look at the general <a href="../data-simulation/#data-simulation">Generating and Fitting Simulated Data</a> tutorial.</strong></p><hr/><p>Why simulate, when the real data are public? To answer questions such as: could I have seen this planet? How well would its mass be measured? Is my result what I should expect?</p><p>To be as realistic as possible, we select a particular star, and take from its <strong>real</strong> DR4 table when Gaia looked at it, at which scan angles, and how precisely it measured. Then we replace the measured positions with simulated ones.</p><blockquote><p><em>&quot;But wait, I just want to simulate a hypothetical planet, why do I have to pick a real star?&quot;</em></p></blockquote><p>Gaia&#39;s sensitivity is far from uniform! If you&#39;re not sure what star to use, pick one with a representative magnitude, colour, and position on the sky.</p><h2 id="Setup"><a class="docs-heading-anchor" href="#Setup">Setup</a><a id="Setup-1"></a><a class="docs-heading-anchor-permalink" href="#Setup" title="Permalink"></a></h2><pre><code class="language-julia hljs">using Octofitter, Distributions
+using CairoMakie, PairPlots, Pigeons
+using Statistics</code></pre><h2 id="Scan-geometry-and-noise-from-a-real-star"><a class="docs-heading-anchor" href="#Scan-geometry-and-noise-from-a-real-star">Scan geometry and noise from a real star</a><a id="Scan-geometry-and-noise-from-a-real-star-1"></a><a class="docs-heading-anchor-permalink" href="#Scan-geometry-and-noise-from-a-real-star" title="Permalink"></a></h2><p>The <a href="../gaia-dr4/#fit-dr4">Gaia DR4 tutorial</a> shows how to download a star&#39;s table, and explains the functions that read and reduce it. Here we read the copy that ships with the documentation:</p><pre><code class="language-julia hljs">gaia_id = 5064625130502952704   # G = 7.0
+# For your own star: ccd = read_dr4_epoch_astrometry(&quot;your-download.csv&quot;)
+ccd = tutorial_dr4(gaia_id)
+real_transits = reduce_dr4_transits(ccd)
+length(real_transits)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">148</code></pre><p>The error bars in that table describe the scatter between the CCD observations of one transit. They do not include what those observations share. For the noise of a whole transit, look at how well a single star explains the data. (<code>five_parameter_fit</code> is the least-squares fit from the <a href="../gaia-dr4/#fit-dr4">Gaia DR4 tutorial</a>.)</p><pre><code class="language-julia hljs">single_star = five_parameter_fit(real_transits)
+σ_transit = std(single_star.residuals)
+(; median_quoted_error_mas = median(real_transits.centroid_pos_error_al), σ_transit)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">(median_quoted_error_mas = 0.048121983512395286, σ_transit = 0.048173378757311036)</code></pre><div class="admonition is-warning" id="Pick-a-star-without-a-companion-6e728c62f6fe460f"><header class="admonition-header">Pick a star without a companion<a class="admonition-anchor" href="#Pick-a-star-without-a-companion-6e728c62f6fe460f" title="Permalink"></a></header><div class="admonition-body"><p>This works because nothing is seen to move this star: its residuals are hardly larger than its error bars. In a star with a companion the residuals are mostly signal. Then add a typical excess of similar stars to the quoted errors instead.</p></div></div><p>Now build the table for the simulation. The simulated positions will be filled in below:</p><pre><code class="language-julia hljs">transits = Table(;
+    epoch = real_transits.epoch,
+    scan_pos_angle = real_transits.scan_pos_angle,          # degrees, as in the archive
+    parallax_factor_al = real_transits.parallax_factor_al,
+    centroid_pos_al = zeros(length(real_transits)),
+    centroid_pos_error_al = fill(σ_transit, length(real_transits)),
+)</code></pre><p>There is one row per transit. Don&#39;t simulate the individual CCD observations of a transit as if they were independent measurements: they share the attitude error, and you would overstate how much Gaia knows by up to a factor of three.</p><div class="admonition is-info" id="A-position-without-a-DR4-star-eab3448bc2e71f45"><header class="admonition-header">A position without a DR4 star<a class="admonition-anchor" href="#A-position-without-a-DR4-star-eab3448bc2e71f45" title="Permalink"></a></header><div class="admonition-body"><p>To simulate a position on the sky where you have no table, or a planned observation, <a href="../api/#Octofitter.gaia_dr4_transit_template"><code>gaia_dr4_transit_template</code></a> builds the same table from GOST, Gaia&#39;s scan-law forecast service. You supply the noise:</p><pre><code class="language-julia hljs">transits = gaia_dr4_transit_template(; ra=42.0373, dec=-31.4235, σ_al=0.05, baseline=:dr4)</code></pre><p>A forecast lists every scheduled transit. Real data lose some to dead time and more to outlier rejection, so it is optimistic: for this star GOST forecasts 191 transits, and Gaia&#39;s solution used 148.</p></div></div><pre><code class="language-julia hljs"># The Gaia DR4 reference epoch, J2017.5.
+ref_epoch_mjd = 57936.375
+
+gaiaIADobs = GaiaDR4AstromObs(transits;
+    target = Photocentre,
+    ref = Barycentre,
+    name = &quot;GaiaDR4&quot;,
+    variables=@variables begin
+        astrometric_jitter ~ LogUniform(0.00001, 10) # mas
+        ra_offset_mas  ~ Normal(0, 10000)
+        dec_offset_mas ~ Normal(0, 10000)
+        pmra ~ Uniform(-1000, 1000) # mas/yr
+        pmdec ~  Uniform(-1000, 1000) # mas/yr
+        ref_epoch = $ref_epoch_mjd
+    end
+)</code></pre><p>This table has no <code>fov</code> or <code>subpixel_…</code> columns, so the <a href="../gaia-dr4/#dr4-calibration">calibration terms</a> of a fit to real data are off. The simulated data do not contain those errors.</p><h2 id="Define-the-Model"><a class="docs-heading-anchor" href="#Define-the-Model">Define the Model</a><a id="Define-the-Model-1"></a><a class="docs-heading-anchor-permalink" href="#Define-the-Model" title="Permalink"></a></h2><p>Now, we define a model that incorporates this data. Bodies are model nodes in their own right — the host star included — and every mass is in <strong>solar masses</strong>:</p><pre><code class="language-julia hljs">orbit_ref_epoch = mean(gaiaIADobs.table.epoch)
+
+A = Body(
+    name=&quot;A&quot;,
+    variables=@variables begin
+        mass = 1.0     # Msol
+        flux = 1.0     # sets the flux scale the photocentre is weighted by
+    end
+)
+
+b = Body(
+    name=&quot;b&quot;,
+    about=A,
+    variables=@variables begin
+        mass ~ LogUniform(0.01mjup, 1000mjup)   # Msol
+        flux = 0.0                              # dark companion
+        a ~ LogUniform(0.01, 100)
+        e ~ Uniform(0, 0.99)
+        ω ~ Uniform(0,2pi)
+        i ~ Sine()
+        Ω ~ Uniform(0,2pi)
+        θ ~ Uniform(0,2pi)
+        epoch = $orbit_ref_epoch
+    end
+)
+
+sys = System(
+    name=&quot;target_1&quot;,
+    bodies=[A, b],
+    observations=[gaiaIADobs],
+    variables=@variables begin
+        # Note: keep these physically plausible to prevent numerical errors
+        plx ~ Uniform(0.01,100) # mas
+    end
+)
+model = Octofitter.LogDensityModel(sys, verbosity=4)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">LogDensityModel for System target_1 of dimension 13 and 148 epochs with fields .ℓπcallback and .∇ℓπcallback
+</code></pre><p>A <code>Photocentre</code> target needs at least one body to declare a flux, so <code>A</code> carries <code>flux = 1.0</code>; every other body&#39;s <code>flux</code> is then a contrast ratio against it. With <code>b.flux = 0.0</code> the photocentre is exactly the host, which is the right model for a dark companion.</p><h2 id="Simulating-a-Planet"><a class="docs-heading-anchor" href="#Simulating-a-Planet">Simulating a Planet</a><a id="Simulating-a-Planet-1"></a><a class="docs-heading-anchor-permalink" href="#Simulating-a-Planet" title="Permalink"></a></h2><p>Now we have defined our template model! Normally, we would just fit this... Here, we will hook into Octofitter&#39;s simulation capabilities to generate a new model for us with a simulated planet.</p><h2 id="Generate-Synthetic-Data"><a class="docs-heading-anchor" href="#Generate-Synthetic-Data">Generate Synthetic Data</a><a id="Generate-Synthetic-Data-1"></a><a class="docs-heading-anchor-permalink" href="#Generate-Synthetic-Data" title="Permalink"></a></h2><p>We have two choices for generating simulated data:</p><ol><li>Draw values from the priors</li><li>Specifying values manually</li></ol><p>We will look at each.</p><h3 id="1.-Draw-values-from-the-priors"><a class="docs-heading-anchor" href="#1.-Draw-values-from-the-priors">1. Draw values from the priors</a><a id="1.-Draw-values-from-the-priors-1"></a><a class="docs-heading-anchor-permalink" href="#1.-Draw-values-from-the-priors" title="Permalink"></a></h3><p>We can draw a value from the priors like so:</p><pre><code class="language-julia hljs">params_to_simulate = Octofitter.drawfrompriors(model.system)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">(plx = 37.27719232294837, bodies = (A = (mass = 1.0, flux = 1.0), b = (mass = 0.0016715110396084709, a = 27.96739405300146, e = 0.21846558050505832, ω = 5.741494704137741, i = 2.0493160834973736, Ω = 0.38457959329526925, θ = 5.409983843504339, flux = 0.0, epoch = 57899.7580370404)), observations = (GaiaDR4 = (astrometric_jitter = 1.1993287012125678e-5, ra_offset_mas = -5831.85090812658, dec_offset_mas = 5757.75154138502, pmra = 922.5880459984944, pmdec = -200.99692967792055, ref_epoch = 57936.375),))</code></pre><h3 id="2.-Specifying-values-manually"><a class="docs-heading-anchor" href="#2.-Specifying-values-manually">2. Specifying values manually</a><a id="2.-Specifying-values-manually-1"></a><a class="docs-heading-anchor-permalink" href="#2.-Specifying-values-manually" title="Permalink"></a></h3><p>We can also specify all values for the simulation manually. This process is a bit more involved. </p><div class="admonition is-warning" id="Warning-d77048a597fcec4"><header class="admonition-header">Warning<a class="admonition-anchor" href="#Warning-d77048a597fcec4" title="Permalink"></a></header><div class="admonition-body"><p>Note that the output below is just an example, you must generate your own template from your model and modify it as needed. The exact structure is not garuanteed to be stable between versions of Octofitter.</p></div></div><p>Note the shape: system variables at the top level, then <strong><code>bodies</code></strong> — the host star included — then <code>observations</code>.</p><pre><code class="language-julia hljs">params_to_simulate = (
+    plx = 16.138978209522527,
+    bodies = (
+        A = (
+            mass = 1.0,
+            flux = 1.0,
+        ),
+        b = (
+            mass = 10.0 * Octofitter.mjup,
+            a = 2.0,
+            e = 0.01,
+            ω = 0.01,
+            i = 0.01,
+            Ω = 0.6,
+            θ = 3.5226970272017826,
+            epoch = orbit_ref_epoch,
+            flux = 0.0,
+        ),
+    ),
+    observations = (
+        GaiaDR4 = (
+            astrometric_jitter = 0.015590772157762368,
+            ra_offset_mas = 0.05413791355838311,
+            dec_offset_mas = 0.0889816167388366,
+            pmra = 5.301074192615374,
+            pmdec = -24.188882826919325,
+            ref_epoch = 57936.375,
+        ),
+    ),
+)</code></pre><h2 id="Generate-synthetic-system-with-simulated-data"><a class="docs-heading-anchor" href="#Generate-synthetic-system-with-simulated-data">Generate synthetic system with simulated data</a><a id="Generate-synthetic-system-with-simulated-data-1"></a><a class="docs-heading-anchor-permalink" href="#Generate-synthetic-system-with-simulated-data" title="Permalink"></a></h2><p>We will call <code>Octofitter.generate_from_params</code> to generate a model with new synthetic observations. If you set <code>add_noise = true</code>, the generated data points will have scatter according to the <code>centroid_pos_error_al</code> specified above. </p><pre><code class="language-julia hljs">sim_system = Octofitter.generate_from_params(model.system, params_to_simulate; add_noise=true)
+sim_model = Octofitter.LogDensityModel(sim_system)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">LogDensityModel for System target_1 of dimension 13 and 148 epochs with fields .ℓπcallback and .∇ℓπcallback
+</code></pre><h2 id="Fit-simulated-data"><a class="docs-heading-anchor" href="#Fit-simulated-data">Fit simulated data</a><a id="Fit-simulated-data-1"></a><a class="docs-heading-anchor-permalink" href="#Fit-simulated-data" title="Permalink"></a></h2><p>Follow the usual flow documented elsewhere.</p><p>Find starting point for MCMC (via variational approximation)</p><pre><code class="language-julia hljs">init_chain = initialize!(sim_model)
+octoplot(sim_model, init_chain)</code></pre><img src="1d8c79ef.png" alt="Example block output" width="620" height="745"/><p>Fit:</p><pre><code class="language-julia hljs">chain, pt = octofit_pigeons(sim_model, n_rounds=9)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">(chain = MCMC chain (512×22×1 Array{Float64, 3}), pt = PT(checkpoint = false, ...))</code></pre><div class="admonition is-info" id="Why-parallel-tempering-here-c4ed23824b219d41"><header class="admonition-header">Why parallel tempering here<a class="admonition-anchor" href="#Why-parallel-tempering-here-c4ed23824b219d41" title="Permalink"></a></header><div class="admonition-body"><p>A single epoch-astrometry time series constrains the orbit only through the along-scan abscissa, and that leaves genuinely separated solutions — most conspicuously the ±180° ambiguity in Ω and the degeneracy between period and the fraction of an orbit the scan window covers. <a href="../api/#Octofitter.octofit_pigeons"><code>octofit_pigeons</code></a> runs a ladder of tempered chains down to the prior, where those solutions merge, so replicas can move between them and each stays represented in the posterior.</p><p><a href="../api/#Octofitter.octofit"><code>octofit</code></a> will sample this model too and is considerably cheaper. If you use it, seed it with <a href="../api/#Octofitter.initialize!"><code>initialize!</code></a> as above and run a few chains from different starting points, so a mode one chain missed shows up as disagreement rather than as false confidence.</p></div></div><pre><code class="language-julia hljs">octoplot(sim_model, chain)</code></pre><img src="85a69fc8.png" alt="Example block output" width="620" height="745"/><p><code>GaiaDR4AstromObs</code> declares one plot channel (the along-scan abscissa), so <code>octoplot</code> draws the data, the modelled abscissae, a residual strip and a residual histogram automatically. Restrict the <a href="../api/#Octofitter.PosteriorSeries"><code>PosteriorSeries</code></a> to get the &quot;one particular draw&quot; version:</p><pre><code class="language-julia hljs">octoplot(Octofitter.PosteriorSeries(sim_model, chain; ii=[1]))</code></pre><img src="2d09d8ee.png" alt="Example block output" width="620" height="745"/><p><a href="../api/#Octofitter.gaiastarplot"><code>gaiastarplot</code></a> shows that single draw in the sky plane instead — the reflex track with each transit&#39;s along-scan residual re-projected along its own scan angle, which is where the one-dimensional nature of a Gaia measurement becomes visible:</p><pre><code class="language-julia hljs">Octofitter.gaiastarplot(sim_model, chain, 1; ra=ccd.ra0[1], dec=ccd.dec0[1])</code></pre><img src="54955c88.png" alt="Example block output" width="600" height="600"/><p>The faint ellipse in the corner is the <strong>annual parallax ellipse</strong> for this direction, drawn the way a radio map carries its beam ellipse: not to scale, so it never competes with the reflex track, but with the true shape and orientation. Read the track against it — a wobble that runs along the ellipse&#39;s long axis is the one most easily confused with a parallax error, and near the ecliptic the ellipse degenerates to a line, so a one-dimensional scan geometry constrains far less than the picture suggests.</p><div class="admonition is-info" id="Why-ra/dec-here-168f4582268b93ff"><header class="admonition-header">Why `ra=`/`dec=` here<a class="admonition-anchor" href="#Why-ra/dec-here-168f4582268b93ff" title="Permalink"></a></header><div class="admonition-body"><p>The ellipse needs the source&#39;s sky direction. This model, like most DR4 models, samples only <code>plx</code> at the system level and keeps the position and proper motion in the observation&#39;s variables as <em>offsets</em> — so there is no absolute <code>ra</code>/<code>dec</code> for <code>gaiastarplot</code> to find, and it draws the panel without the annotation rather than erroring. Pass <code>ra=</code>/<code>dec=</code> in degrees, or <code>gaia_id=</code> to look them up in DR3. A model that does declare a full absolute frame (<code>plx, ra, dec, pmra, pmdec, rv, ref_epoch</code> as system variables) gets the ellipse with no keyword at all.</p></div></div><p>Finally, compare the recovered orbit against the truth: rebuild the <code>PlanetOrbits.System</code> for each draw with <code>construct_system</code> and plot the tracks directly, which is what the sky panel does internally:</p><pre><code class="language-julia hljs">ts = range(minimum(transits.epoch), minimum(transits.epoch) + 4000, length=300)
+
+fig = Figure(size=(500,500))
+ax = Axis(fig[1,1], xlabel=&quot;Δα⋆ [mas]&quot;, ylabel=&quot;Δδ [mas]&quot;,
+          aspect=DataAspect(), xreversed=true)
+
+for i in rand(1:size(chain,1), 50)
+    posys = construct_system(sim_model, chain, i)
+    traj = orbitsolve(posys, ts)
+    lines!(ax, [raoff(traj[k], :b, :A) for k in eachindex(ts)],
+               [decoff(traj[k], :b, :A) for k in eachindex(ts)],
+           color=(:black, 0.1))
+end
+
+# the true orbit, in red
+true_sys = construct_system(sim_model, params_to_simulate)
+true_traj = orbitsolve(true_sys, ts)
+lines!(ax, [raoff(true_traj[k], :b, :A) for k in eachindex(ts)],
+           [decoff(true_traj[k], :b, :A) for k in eachindex(ts)],
+       color=:red, linewidth=3, label=&quot;truth&quot;)
+scatter!(ax, [0], [0], color=:orange, markersize=12)
+axislegend(ax)
+fig</code></pre><img src="93dd7a66.png" alt="Example block output" width="500" height="500"/><pre><code class="language-julia hljs">octocorner(sim_model, chain, small=true)</code></pre><img src="2b94ff63.png" alt="Example block output" width="880" height="804"/><hr/><h2 id="dr4-multi-source"><a class="docs-heading-anchor" href="#dr4-multi-source">Fitting multiple bound sources</a><a id="dr4-multi-source-1"></a><a class="docs-heading-anchor-permalink" href="#dr4-multi-source" title="Permalink"></a></h2><p>Everything above treats the system as <strong>one</strong> Gaia source. Gaia does not catalogue systems, it catalogues <em>sources</em>: a resolved binary is two <code>source_id</code>s, two catalogue entries, and two entirely separate tables of epoch astrometry, each with its own scan geometry and its own noise. The physics behind them is one system.</p><p>This section builds one model that holds both stars of a wide binary, gives each its own simulated DR4 series, and fits them together. Nothing here is new machinery: the two stars are <code>Body</code>s like any other, <code>B</code> orbits <code>A</code> like any companion, and each <a href="../api/#Octofitter.GaiaDR4AstromObs"><code>GaiaDR4AstromObs</code></a> simply names the body its source <em>is</em>.</p><h3 id="Why-one-fit-and-not-two"><a class="docs-heading-anchor" href="#Why-one-fit-and-not-two">Why one fit and not two</a><a id="Why-one-fit-and-not-two-1"></a><a class="docs-heading-anchor-permalink" href="#Why-one-fit-and-not-two" title="Permalink"></a></h3><p>Fit each star on its own and each DR4 series gives you the same five numbers a Gaia catalogue entry does — position, proper motion, parallax — plus, if you are lucky, a <strong>curvature</strong>: the deviation from a straight line as the star swings about the barycentre. One curvature on its own tells you almost nothing, because it measures <code>G·m_companion / r²</code> and you know neither the companion&#39;s mass nor the three-dimensional separation <code>r</code>.</p><p>Put both stars in one model and three things change:</p><ul><li><strong>The two curvatures are not independent.</strong> They point in exactly opposite directions, and their amplitudes are in the ratio <code>m_B : m_A</code>. The mass <em>ratio</em> therefore falls straight out of the data, with no mass–luminosity relation and no assumption about <code>r</code>. One star alone can never give you this.</li><li><strong>The frame is shared.</strong> Both stars sit on one sky, moving with one systemic motion, so the separation and the relative proper motion are measured in a common frame at the precision of the abscissae — tens of microarcseconds — rather than as the difference of two independently-solved catalogue entries.</li><li><strong>There is one parallax, not two.</strong> Fitted separately, the two sources return two parallaxes that disagree at the noise level. Fitted together, they share <code>plx</code>, and what was a discrepancy becomes what it physically is: <code>z</code>, the line-of-sight separation of the two stars.</li></ul><h3 id="The-pair"><a class="docs-heading-anchor" href="#The-pair">The pair</a><a id="The-pair-1"></a><a class="docs-heading-anchor-permalink" href="#The-pair" title="Permalink"></a></h3><p><a href="https://simbad.cds.unistra.fr/simbad/sim-id?Ident=GJ+15+A">GJ 15</a> (Groombridge 34) is a pair of M dwarfs 3.56 pc away, about 34″ apart on the sky. Both components are in Gaia DR4, two and a half magnitudes apart in <code>G</code>. As before, we take the scan geometry and the noise of each from its real table. This pair does show curvature, so we fit an acceleration along with the five single-star parameters, and take the scatter that is left:</p><pre><code class="language-julia hljs">using Octofitter, Distributions
+using CairoMakie, PairPlots
+using Statistics, Random
+
+function template(gaia_id)
+    real_transits = reduce_dr4_transits(tutorial_dr4(gaia_id))
+    star = five_parameter_fit(real_transits; acceleration=true)
+    σ_transit = std(star.residuals)
+    n = length(real_transits)
+    transits = Table(; real_transits.epoch, real_transits.scan_pos_angle,
+        real_transits.parallax_factor_al,
+        centroid_pos_al = zeros(n), centroid_pos_error_al = fill(σ_transit, n))
+    # The star&#39;s position at J2017.5 in degrees, from its offset to the tangent point
+    dec0 = first(real_transits.dec0)
+    ra  = first(real_transits.ra0) + star.ra_offset / (3.6e6 * cosd(dec0))
+    dec = dec0 + star.dec_offset / 3.6e6
+    return (; transits, σ_transit, ra, dec, star.pmra, star.pmdec, star.plx)
+end
+
+star_A = template(385334230892516480)   # GJ 15 A
+star_B = template(385334196532776576)   # GJ 15 B
+transits_A, transits_B = star_A.transits, star_B.transits
+
+(; n_A = length(transits_A), n_B = length(transits_B),
+   star_A.σ_transit, σ_transit_B = star_B.σ_transit,
+   plx_A = star_A.plx, plx_B = star_B.plx)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">(n_A = 88, n_B = 85, σ_transit = 0.05065081014934093, σ_transit_B = 0.0589235271793975, plx_A = 280.71866033905104, plx_B = 280.72032060157795)</code></pre><p>At 34″ the two stars share the scan law almost exactly, but they do <em>not</em> get the same transits.</p><h3 id="The-relative-orbit,-as-a-state-vector"><a class="docs-heading-anchor" href="#The-relative-orbit,-as-a-state-vector">The relative orbit, as a state vector</a><a id="The-relative-orbit,-as-a-state-vector-1"></a><a class="docs-heading-anchor-permalink" href="#The-relative-orbit,-as-a-state-vector" title="Permalink"></a></h3><p>A 34″ separation at 3.56 pc is 122 AU, which for two M dwarfs is a period of order 1500 years. Over Gaia&#39;s 5.4-year baseline the pair moves through less than half a percent of its orbit, and <code>a</code>, <code>e</code>, <code>i</code>, <code>ω</code>, <code>Ω</code>, <code>tp</code> are wildly degenerate with one another — but the <em>state</em> is not. Position and velocity at one epoch are exactly what a short arc measures, so parametrize with them: Octofitter accepts a <a href="https://sefffal.github.io/PlanetOrbits.jl/dev/parametrizations/#Cartesian-initial-conditions">Cartesian state</a> (<code>x</code>, <code>y</code>, <code>z</code>, <code>vx</code>, <code>vy</code>, <code>vz</code> at an <code>epoch</code>) in place of the six elements.</p><p>The data already give four of those six directly — the sky separation and the difference of the two proper motions — and the radial velocities give a fifth. Only the line-of-sight separation <code>z</code> is unmeasured.</p><pre><code class="language-julia hljs">ref_epoch_mjd = 57936.375        # J2017.5, the DR4 reference epoch
+
+plx0   = (star_A.plx + star_B.plx) / 2
+Δpmra  = star_B.pmra  - star_A.pmra
+Δpmdec = star_B.pmdec - star_A.pmdec
+sep_ra_mas  = (star_B.ra - star_A.ra) * cosd(star_A.dec) * 3.6e6
+sep_dec_mas = (star_B.dec - star_A.dec) * 3.6e6
+
+x_cat,  y_cat  = sep_ra_mas / plx0, sep_dec_mas / plx0   # AU
+vx_cat, vy_cat = Δpmra / plx0, Δpmdec / plx0             # AU / julian year
+vz_cat = (10.735 - 11.222) / 4.740470446                 # Gaia DR4 radial velocities, B − A
+
+(; separation_arcsec = hypot(sep_ra_mas, sep_dec_mas)/1000,
+   x_cat, y_cat, vx_cat, vy_cat, vz_cat)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">(separation_arcsec = 34.26351355773728, x_cat = 111.18637434743441, y_cat = 50.35147179922801, vx_cat = -0.10397204049973065, vy_cat = -0.2696088429529134, vz_cat = -0.10273241981941472)</code></pre><div class="admonition is-info" id="Which-way-is-which-e8981c5d0714b295"><header class="admonition-header">Which way is which<a class="admonition-anchor" href="#Which-way-is-which-e8981c5d0714b295" title="Permalink"></a></header><div class="admonition-body"><p>The Cartesian axes are <code>x</code> towards +RA (east), <code>y</code> towards +Dec (north) and <code>z</code> <em>away</em> from the observer, in AU, with velocities in AU per julian year — the same triad PlanetOrbits&#39; <code>posx</code> and <code>velx</code> report. One AU per julian year is 4.740470446 km/s, which is the only conversion above that is not a unit change.</p></div></div><h3 id="The-bodies"><a class="docs-heading-anchor" href="#The-bodies">The bodies</a><a id="The-bodies-1"></a><a class="docs-heading-anchor-permalink" href="#The-bodies" title="Permalink"></a></h3><pre><code class="language-julia hljs">A = Body(
+    name=&quot;A&quot;,
+    variables=@variables begin
+        mass ~ Uniform(0.05, 0.9)         # M⊙
+    end
+)
+
+B = Body(
+    name=&quot;B&quot;,
+    about=A,
+    variables=@variables begin
+        mass ~ Uniform(0.02, 0.6)         # M⊙
+        # The position of B relative to A on the sky, and its rate of change…
+        sep_ra  ~ Normal(sep_ra_mas,  300)   # mas
+        sep_dec ~ Normal(sep_dec_mas, 300)
+        Δpm_ra  ~ Normal(Δpmra,  5)          # mas/yr
+        Δpm_dec ~ Normal(Δpmdec, 5)
+        # …give the state vector, in AU and AU / julian year
+        x  = sep_ra  / system.plx         # east
+        y  = sep_dec / system.plx         # north
+        vx = Δpm_ra  / system.plx
+        vy = Δpm_dec / system.plx
+        z  ~ Uniform(-250, 250)           # AU, away from us — nothing measures this
+        vz ~ Normal(vz_cat, 0.02)
+        epoch = $ref_epoch_mjd
+    end
+)</code></pre><p>The priors on the separation and its rate are centred on those values and are <em>far</em> wider than their errors: they say &quot;the two stars are where Gaia says, to within 0.3 arcseconds&quot;, not &quot;the single-star answer is the answer&quot;. <code>z</code> and the two masses are the quantities nothing outside this fit constrains.</p><div class="admonition is-success" id="Sample-what-the-data-measure-aa7549c5c3998c88"><header class="admonition-header">Sample what the data measure<a class="admonition-anchor" href="#Sample-what-the-data-measure-aa7549c5c3998c88" title="Permalink"></a></header><div class="admonition-body"><p>Gaia measures the separation in mas, not in AU. Sampling <code>x</code> directly would tie it to the parallax: a small change in <code>plx</code> needs a matching change in <code>x</code>, and the sampler has to creep along that line. With the separation in mas as the sampled variable, and <code>x</code> derived from it, this fit took 18 times fewer steps.</p></div></div><h3 id="Two-observations,-one-frame"><a class="docs-heading-anchor" href="#Two-observations,-one-frame">Two observations, one frame</a><a id="Two-observations,-one-frame-1"></a><a class="docs-heading-anchor-permalink" href="#Two-observations,-one-frame" title="Permalink"></a></h3><p>Each source is one <a href="../api/#Octofitter.GaiaDR4AstromObs"><code>GaiaDR4AstromObs</code></a> whose <code>target</code> is the body it <em>is</em> (<code>target=A</code>, <code>target=B</code> — not <code>Photocentre</code>, because these two stars are resolved 34″ apart and never blend into one centroid), measured against the system barycentre.</p><p>Both read the <em>same</em> reference-point motion out of the system block. That sharing is the whole point: give each observation its own <code>pmra</code>/<code>ra_offset_mas</code> and the relative proper motion — which is the entire wide-orbit signal — drops out of the likelihood.</p><pre><code class="language-julia hljs">frame_variables() = @variables begin
+    astrometric_jitter = 0.0
+    ra_offset_mas  = system.bary_ra_offset_mas
+    dec_offset_mas = system.bary_dec_offset_mas
+    pmra  = system.bary_pmra
+    pmdec = system.bary_pmdec
+    ref_epoch = $ref_epoch_mjd
+end
+
+obs_A = GaiaDR4AstromObs(transits_A;
+    target = A, ref = Barycentre, name = &quot;DR4_A&quot;, variables = frame_variables())
+obs_B = GaiaDR4AstromObs(transits_B;
+    target = B, ref = Barycentre, name = &quot;DR4_B&quot;, variables = frame_variables())
+
+sys = System(
+    name=&quot;GJ15&quot;,
+    bodies=[A, B],
+    observations=[obs_A, obs_B],
+    variables=@variables begin
+        plx ~ Uniform(200, 350)                # mas — one parallax for both sources
+        ra_offset_A_mas  ~ Normal(0, 500)      # star A&#39;s own position…
+        dec_offset_A_mas ~ Normal(0, 500)
+        pmra_A  ~ Normal(star_A.pmra, 50)       # …and star A&#39;s own proper motion
+        pmdec_A ~ Normal(star_A.pmdec, 50)
+        # …from which the barycentre&#39;s follows. A *deferred* line — it names a body —
+        # so it may build and solve `system_interim` to ask where A sits relative to
+        # the barycentre in this draw.
+        Δ_A = anchor_offsets(system_interim, :A, $ref_epoch_mjd)
+        bary_ra_offset_mas  = ra_offset_A_mas  - Δ_A.ra_cosdec
+        bary_dec_offset_mas = dec_offset_A_mas - Δ_A.dec
+        bary_pmra  = pmra_A  - Δ_A.pmra
+        bary_pmdec = pmdec_A - Δ_A.pmdec
+    end
+)
+model = Octofitter.LogDensityModel(sys)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">LogDensityModel for System GJ15 of dimension 13 and 173 epochs with fields .ℓπcallback and .∇ℓπcallback
+</code></pre><div class="admonition is-info" id="Anchor-the-frame-on-a-star,-not-on-the-barycentre-9537c9023bfb3867"><header class="admonition-header">Anchor the frame on a star, not on the barycentre<a class="admonition-anchor" href="#Anchor-the-frame-on-a-star,-not-on-the-barycentre-9537c9023bfb3867" title="Permalink"></a></header><div class="admonition-body"><p>Sampling <code>bary_ra_offset_mas</code> directly looks simpler and samples far worse. The barycentre lies a fraction <code>m_B/(m_A+m_B)</code> of the way from A to B, so its sky position moves 34 arcseconds per unit of mass fraction — while the abscissae pin each star&#39;s position to well under a tenth of a milliarcsecond. Mass ratio and frame position therefore slide together along a ridge several thousand times longer than it is wide, and NUTS spends every iteration at its maximum tree depth crawling along it.</p><p>Anchoring on star A removes the ridge outright: A&#39;s modelled position becomes <code>ra_offset_A_mas</code> whatever the mass ratio does, and the mass ratio is left to be determined by the curvature, which is what actually measures it.</p><p>This is the same reconditioning that <a href="../api/#Octofitter.AnchoredFrame"><code>AnchoredFrame</code></a> performs for models with an absolute frame. <a href="../gaia-dr4/#dr4-anchored">Anchoring the frame to the star</a> explains <code>system_interim</code> and <a href="../api/#Octofitter.anchor_offsets"><code>anchor_offsets</code></a>.</p></div></div><div class="admonition is-info" id="Fitting-the-real-pair-5c8b1ab5da11f22d"><header class="admonition-header">Fitting the real pair<a class="admonition-anchor" href="#Fitting-the-real-pair-5c8b1ab5da11f22d" title="Permalink"></a></header><div class="admonition-body"><p>This simulation keeps the simple frame, in which both stars share one tangent plane. For the real tables use the absolute frame instead: each source has its own tangent point, and a separation of 34″ must be projected exactly. See <a href="../gaia-dr4/#dr4-two-sources">Two sources, one frame</a>.</p></div></div><h3 id="Simulate-both-sources"><a class="docs-heading-anchor" href="#Simulate-both-sources">Simulate both sources</a><a id="Simulate-both-sources-1"></a><a class="docs-heading-anchor-permalink" href="#Simulate-both-sources" title="Permalink"></a></h3><p>One call generates data for every observation in the system, so both tables come out of the same trajectory and are automatically consistent with one another.</p><pre><code class="language-julia hljs">mass_A_true, mass_B_true, z_true = 0.38, 0.15, 60.0
+f_B_true = mass_B_true / (mass_A_true + mass_B_true)
+
+shared_frame = (;
+    astrometric_jitter = 0.0,
+    ra_offset_mas  = f_B_true * sep_ra_mas,
+    dec_offset_mas = f_B_true * sep_dec_mas,
+    pmra  = star_A.pmra  + f_B_true * Δpmra,
+    pmdec = star_A.pmdec + f_B_true * Δpmdec,
+    ref_epoch = ref_epoch_mjd,
+)
+
+params_to_simulate = (
+    plx = plx0,
+    ra_offset_A_mas = 0.0,
+    dec_offset_A_mas = 0.0,
+    pmra_A = star_A.pmra,
+    pmdec_A = star_A.pmdec,
+    bodies = (
+        A = (; mass = mass_A_true),
+        B = (; mass = mass_B_true, x = x_cat, y = y_cat, z = z_true,
+               vx = vx_cat, vy = vy_cat, vz = vz_cat, epoch = ref_epoch_mjd),
+    ),
+    observations = (DR4_A = shared_frame, DR4_B = shared_frame),
+)
+
+Random.seed!(4)
+sim_system = Octofitter.generate_from_params(model.system, params_to_simulate; add_noise=true)
+sim_model = Octofitter.LogDensityModel(sim_system)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">LogDensityModel for System GJ15 of dimension 13 and 173 epochs with fields .ℓπcallback and .∇ℓπcallback
+</code></pre><div class="admonition is-warning" id="generate_from_params-reads-observations-verbatim-745bb5c6603fbd98"><header class="admonition-header">`generate_from_params` reads `observations` verbatim<a class="admonition-anchor" href="#generate_from_params-reads-observations-verbatim-745bb5c6603fbd98" title="Permalink"></a></header><div class="admonition-body"><p>It does <strong>not</strong> re-evaluate an observation&#39;s derived variables: whatever <code>params_to_simulate.observations</code> holds is what the simulated data are built from, and a missing entry silently means <em>zero</em> — here, a binary with no proper motion at all. That is why <code>shared_frame</code> above spells the frame out again instead of leaving it to the <code>bary_*</code> lines. If you would rather not repeat yourself, build the parameter tuple with <code>model.arr2nt(θ)</code> or <a href="../api/#Octofitter.drawfrompriors"><code>drawfrompriors</code></a> and edit it, which fills the derived entries for you.</p></div></div><p>The injected truth is a real orbit: masses from the two stars&#39; spectral types, the state vector from the stars&#39; real motion, and a line-of-sight separation of 60 AU — which no measurement constrains, so it is a free choice. Together they give <code>a ≈ 105 AU</code> and <code>P ≈ 1500 yr</code>. The signal we are asking DR4 for is the <em>curvature</em> that this orbit imprints over 5.4 years: about 0.3 mas for star A and 0.7 mas for star B, against per-transit scatters of 0.05 and 0.06 mas.</p><h3 id="Fit"><a class="docs-heading-anchor" href="#Fit">Fit</a><a id="Fit-1"></a><a class="docs-heading-anchor-permalink" href="#Fit" title="Permalink"></a></h3><p>The starting point hands the sampler the catalogue&#39;s answer for the well-known quantities — where the stars are, how fast they move, the parallax — and leaves the masses and the depth to be found.</p><pre><code class="language-julia hljs">init_chain = initialize!(Random.Xoshiro(1), sim_model, (;
+    plx = plx0,
+    ra_offset_A_mas = 0.0,
+    dec_offset_A_mas = 0.0,
+    pmra_A = star_A.pmra,
+    pmdec_A = star_A.pmdec,
+    bodies = (B = (; sep_ra = sep_ra_mas, sep_dec = sep_dec_mas, Δpm_ra = Δpmra, Δpm_dec = Δpmdec),),
+))
+chain = octofit(Random.Xoshiro(1), sim_model; adaptation=1000, iterations=1000)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Chains MCMC chain (1000×48×1 Array{Float64, 3}):
+
+Iterations        = 1:1:1000
+Number of chains  = 1
+Samples per chain = 1000
+Wall duration     = 64.73 seconds
+Compute duration  = 64.73 seconds
+parameters        = plx, ra_offset_A_mas, dec_offset_A_mas, pmra_A, pmdec_A, bary_ra_offset_mas, bary_dec_offset_mas, bary_pmra, bary_pmdec, A_mass, B_mass, B_sep_ra, B_sep_dec, B_Δpm_ra, B_Δpm_dec, B_z, B_vz, B_x, B_y, B_vx, B_vy, B_epoch, DR4_A_astrometric_jitter, DR4_A_ra_offset_mas, DR4_A_dec_offset_mas, DR4_A_pmra, DR4_A_pmdec, DR4_A_ref_epoch, DR4_B_astrometric_jitter, DR4_B_ra_offset_mas, DR4_B_dec_offset_mas, DR4_B_pmra, DR4_B_pmdec, DR4_B_ref_epoch
+internals         = n_steps, is_accept, acceptance_rate, hamiltonian_energy, hamiltonian_energy_error, max_hamiltonian_energy_error, tree_depth, numerical_error, step_size, nom_step_size, is_adapt, loglike, logprior, logpost, tree_depth, numerical_error
+
+Use `describe(chains)` for summary statistics and quantiles.
+</code></pre><div class="admonition is-info" id="Why-plain-NUTS-is-enough-here-5a740630cb6f62eb"><header class="admonition-header">Why plain NUTS is enough here<a class="admonition-anchor" href="#Why-plain-NUTS-is-enough-here-5a740630cb6f62eb" title="Permalink"></a></header><div class="admonition-body"><p>The single-source fit earlier on this page needs <a href="../api/#Octofitter.octofit_pigeons"><code>octofit_pigeons</code></a> because a lone reflex wobble leaves genuinely separated solutions — the ±180° ambiguity in <code>Ω</code>, and period aliases against the scan window. A <em>resolved</em> pair has neither: we can see which star is which and where each one is, so there is one mode, and the difficulty is its shape rather than its multiplicity. Parallel tempering will sample this model too; what neither sampler rescues is the barycentric frame parametrization the note above warns about.</p></div></div><p><code>octoplot</code> finds both observations and draws a panel per source, so the residual strips are the first check that both tables are being fit and not just one:</p><pre><code class="language-julia hljs">octoplot(sim_model, chain)</code></pre><img src="96421fc1.png" alt="Example block output" width="620" height="1005"/><h3 id="What-came-out"><a class="docs-heading-anchor" href="#What-came-out">What came out</a><a id="What-came-out-1"></a><a class="docs-heading-anchor-permalink" href="#What-came-out" title="Permalink"></a></h3><pre><code class="language-julia hljs">f_B_post = vec(chain[:B_mass]) ./ (vec(chain[:A_mass]) .+ vec(chain[:B_mass]))
+M_tot    = vec(chain[:A_mass]) .+ vec(chain[:B_mass])
+pct(v) = (; median = median(v), lo = quantile(v, 0.16), hi = quantile(v, 0.84))
+
+(; mass_fraction = pct(f_B_post), truth_mass_fraction = f_B_true,
+   total_mass = pct(M_tot),       truth_total_mass = mass_A_true + mass_B_true,
+   parallax = pct(vec(chain[:plx])), truth_parallax = plx0,
+   z = pct(vec(chain[:B_z])),     truth_z = z_true)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">(mass_fraction = (median = 0.25421958129478256, lo = 0.2359225960647049, hi = 0.2736515664414891), truth_mass_fraction = 0.2830188679245283, total_mass = (median = 0.8392478525688409, lo = 0.47372033760209104, hi = 1.0998678261989148), truth_total_mass = 0.53, parallax = (median = 280.71069375217525, lo = 280.7022542346825, hi = 280.7199236704191), truth_parallax = 280.7194904703145, z = (median = -36.21822311802164, lo = -118.39990019224709, hi = 111.86703177361386), truth_z = 60.0)</code></pre><p>The mass fraction is a <strong>measurement</strong>. The prior on it — implied by the two independent mass priors, which say nothing about the ratio — is a broad hump covering 0.19–0.63 at 68%; the posterior is about ten times narrower, and within 2σ of the truth. That came from nothing but the ratio of the two stars&#39; curvatures.</p><p>The total mass is not. What the accelerations actually constrain is <code>M / r³</code>, and <code>r</code> depends on the depth <code>z</code> that nothing measures — so <code>M_tot</code> and <code>z</code> trace out a single curve, whose ends are cut off by the mass priors rather than by the data.</p><pre><code class="language-julia hljs">mass_A_prior = rand(Uniform(0.05, 0.9), 200_000)
+mass_B_prior = rand(Uniform(0.02, 0.6), 200_000)
+f_B_prior    = mass_B_prior ./ (mass_A_prior .+ mass_B_prior)
+
+fig = Figure(size=(760, 320))
+ax1 = Axis(fig[1,1], xlabel=&quot;mass fraction  mᴮ / (mᴬ + mᴮ)&quot;, ylabel=&quot;density&quot;,
+           limits=(0, 1, nothing, nothing))
+hist!(ax1, f_B_prior, bins=60, normalization=:pdf, color=(:grey, 0.35), label=&quot;prior&quot;)
+hist!(ax1, f_B_post, bins=40, normalization=:pdf, color=(:steelblue, 0.75),
+      label=&quot;posterior&quot;)
+vlines!(ax1, [f_B_true], color=:red, linewidth=2, label=&quot;truth&quot;)
+axislegend(ax1, position=:rt, framevisible=false)
+
+ρ = hypot(x_cat, y_cat)                     # projected separation [AU]
+zs = range(-170, 170, length=200)
+ax2 = Axis(fig[1,2], xlabel=&quot;line-of-sight separation z [AU]&quot;, ylabel=&quot;total mass [M⊙]&quot;,
+           limits=(nothing, nothing, 0.2, 1.5))
+scatter!(ax2, vec(chain[:B_z]), M_tot, markersize=3, color=(:black, 0.12))
+lines!(ax2, zs, (mass_A_true + mass_B_true) .*
+       ((ρ^2 .+ zs.^2) ./ (ρ^2 + z_true^2)).^1.5, color=:red, linestyle=:dash)
+scatter!(ax2, [z_true], [mass_A_true + mass_B_true], color=:red, marker=:star5,
+         markersize=18)
+fig</code></pre><img src="c0649eb1.png" alt="Example block output" width="760" height="320"/><p>The dashed curve is <code>M ∝ r³</code> at the measured acceleration, drawn through the injected truth — the posterior lies along it, which is the degeneracy stated exactly. Breaking it takes information from outside these two tables: a mass–luminosity relation, an independent distance for each component, or simply a longer baseline.</p><pre><code class="language-julia hljs">octocorner(sim_model, chain, small=true)</code></pre><img src="6bda3414.png" alt="Example block output" width="520" height="457"/><h3 id="Extending-it"><a class="docs-heading-anchor" href="#Extending-it">Extending it</a><a id="Extending-it-1"></a><a class="docs-heading-anchor-permalink" href="#Extending-it" title="Permalink"></a></h3><ul><li><p><strong>An inner companion.</strong> A planet around either star is one more <code>Body</code>. Nothing else in the model changes — its reflex enters the same abscissae, on the same trajectory:</p><pre><code class="language-julia hljs">b = Body(name=&quot;b&quot;, about=A, variables=@variables begin
+    mass ~ LogUniform(0.1mjup, 30mjup)
+    a ~ LogUniform(0.5, 10);  e ~ Uniform(0, 0.9)
+    ω ~ Uniform(0, 2pi);      i ~ Sine();  Ω ~ Uniform(0, 2pi)
+    θ ~ Uniform(0, 2pi);      epoch = $ref_epoch_mjd
+end)
+# …then `bodies=[A, B, b]`; `obs_A` still says `target=A`.</code></pre></li><li><p><strong>Blended sources.</strong> If a component is itself an unresolved pair, its source tracks the photocentre of <em>that pair only</em>: write <code>target = Photocentre(:G, (Ba, Bb))</code> and give those bodies a <code>flux_G</code>. The <a href="../api/#Octofitter.GaiaDR4AstromObs"><code>GaiaDR4AstromObs</code></a> docstring works through the 2+2 quadruple case.</p></li><li><p><strong>An early position.</strong> With an absolute frame, a <a href="../hipparcos/#hiptyc">Hipparcos or Tycho-2 position</a> of either star joins the same system, with <code>target</code> naming that star.</p></li></ul></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../hipparcos/">« Hipparcos and Tycho-2</a><a class="docs-footer-nextpage" href="../fgs/">Hubble FGS »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Friday 1 January 2027 10:54">Friday 1 January 2027</span>. Using Julia version 1.13.6.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
