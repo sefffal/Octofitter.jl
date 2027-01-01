@@ -29,6 +29,7 @@ using AstroImages
 using CairoMakie
 using PairPlots
 using Statistics
+using Parquet2   # reads the HipTyc catalogue
 using Pigeons
 ```
 
@@ -51,7 +52,8 @@ const sonora_temp_mass_L = Octofitter.sonora_photometry_interpolator(:Keck_L′)
 ## Gaia DR4 and Hipparcos Data
 
 We start with a model that only includes absolute astrometry: Gaia DR4 epoch astrometry, and
-the star's Hipparcos position. The [Gaia DR4](@ref fit-dr4) and
+the star's Hipparcos position from the HipTyc Catalogue
+([doi:10.5281/zenodo.25732223](https://doi.org/10.5281/zenodo.25732223), CC BY-NC 4.0). The [Gaia DR4](@ref fit-dr4) and
 [Hipparcos and Tycho-2](@ref hiptyc) tutorials explain how to get both for your own star.
 
 ```@example 1
@@ -60,7 +62,7 @@ include(joinpath(@__DIR__, "data", "tutorial-data.jl")) # hide
 # For your own star: ccd = read_dr4_epoch_astrometry("your-download.csv")
 ccd = tutorial_dr4(gaia_id)
 transits = reduce_dr4_transits(ccd)
-hiptyc = tutorial_hiptyc_hipparcos(93185)
+hiptyc = hiptyc_row(93185)   # downloads the HipTyc catalogue file (120 MB) the first time
 (; hiptyc.early_epoch_use, hiptyc.chi2_dpm_g_hg)
 ```
 

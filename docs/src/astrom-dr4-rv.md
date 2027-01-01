@@ -1,11 +1,12 @@
 # [Astrometry, Gaia DR4, and RV](@id astrom-dr4-rv)
 
-This tutorial combines four kinds of data on one companion:
+This tutorial combines three kinds of data on one companion:
 
 * **Gaia DR4 epoch astrometry** of the star ([tutorial](@ref fit-dr4)),
-* the star's position in 1991 from **Tycho-2**, which fixes its long-term motion,
 * **relative astrometry** of the companion from direct imaging,
 * **radial velocities** of the star.
+
+At the end we show how to add the star's [position in 1991 from Tycho-2](@ref astrom-dr4-rv-tycho).
 
 The target is [HD 91312 A & B](https://arxiv.org/abs/2109.12124), an A star with a low-mass
 stellar companion imaged by SCExAO/CHARIS. The discovery paper gives a dynamical mass of
@@ -25,7 +26,6 @@ using Pigeons
 using Statistics
 
 gaia_id = 756291174721509376   # Gaia DR4 source_id of HD 91312
-hip_id  = 51658
 nothing # hide
 ```
 
@@ -90,42 +90,12 @@ gaia_obs = GaiaDR4AstromObs(
 )
 ```
 
-### [Tycho-2, or Hipparcos?](@id astrom-dr4-rv-tycho)
-
-The companion's period is longer than the five years of DR4, so Gaia sees an arc and not a
-closed orbit. Part of the companion's pull then looks like proper motion. An early position,
-from 26 years before, separates the two.
-
-HD 91312 is in the Hipparcos catalogue. But Hipparcos already noticed the acceleration, and
-published a seven-parameter solution instead of the standard one. The HipTyc Catalogue
-([doi:10.5281/zenodo.25732223](https://doi.org/10.5281/zenodo.25732223)) recommends which
-early measurement to use for each star:
-
-```@example 1
-hiprow = tutorial_hiptyc_hipparcos(hip_id)
-(; hiprow.solution_type, hiprow.early_epoch_use, hiprow.tyc_recommended)
-```
-
-For this one it is the Tycho-2 position. That position is an average over all the times the
-Hipparcos satellite's star mapper crossed the star, so the observation also needs the star's
-*scan design*: the list of crossings, which HipTyc provides.
-[`legacy_early_epoch_obs`](@ref) follows the recommendation, and returns a
-[`TychoLegacyObs`](@ref) or a [`HipparcosLegacyObs`](@ref):
-
-```@example 1
-tyc = tutorial_hiptyc_tycho2(hiprow.tyc_recommended, hip_id)
-early_obs = legacy_early_epoch_obs(hiprow, tyc.row;
-    design=tyc.design, transits=tyc.transits,
-    target=A, blends=(B,), ref=Barycentre)
-```
-
-See [Hipparcos and Tycho-2](@ref hiptyc) for how to get these rows for your own star.
-
 ### The frame
 
-Positions 26 years apart need a full absolute frame in the system block, all seven of
-`plx, ra, dec, pmra, pmdec, rv, ref_epoch`. It describes the barycentre in the Gaia DR4 frame.
-We will use the same block for several models, so we define it once:
+We give the system a [full absolute frame](@ref dr4-absolute), all seven of
+`plx, ra, dec, pmra, pmdec, rv, ref_epoch`. It describes the barycentre in the Gaia DR4 frame,
+and lets us add a position from another catalogue later. We will use the same block for several
+models, so we define it once:
 
 ```@example 1
 ra0, dec0 = first(transits.ra0), first(transits.dec0)   # DR4's reference point for this star
@@ -139,7 +109,7 @@ absolute_frame = @variables begin
     dec = $dec0 + Δdec_mas / 3.6e6
     pmra  ~ Uniform(-237, -37)         # mas/yr
     pmdec ~ Uniform(-98, 102)
-    rv = $(1e3 * hiprow.rv_used)       # m/s
+    rv = 3260.0                        # m/s (Gaia DR4)
     ref_epoch = 57936.375              # J2017.5, the reference epoch of Gaia DR4
 end
 nothing # hide
@@ -156,7 +126,7 @@ nothing # hide
 sys_abs = System(
     name="HD91312_abs",
     bodies=[A, B],
-    observations=[gaia_obs, early_obs],
+    observations=[gaia_obs],
     variables=absolute_frame
 )
 model_abs = Octofitter.LogDensityModel(sys_abs)
@@ -208,7 +178,7 @@ list:
 sys_abs_rel = System(
     name="HD91312_abs_rel",
     bodies=[A, B],
-    observations=[gaia_obs, early_obs, astrom_obs],
+    observations=[gaia_obs, astrom_obs],
     variables=absolute_frame
 )
 model_abs_rel = Octofitter.LogDensityModel(sys_abs_rel)
@@ -250,7 +220,7 @@ against the barycentre, and `target=B, ref=A` is a companion's velocity relative
 sys_all = System(
     name="HD91312_all",
     bodies=[A, B],
-    observations=[gaia_obs, early_obs, astrom_obs, rvlike],
+    observations=[gaia_obs, astrom_obs, rvlike],
     variables=absolute_frame
 )
 model_all = Octofitter.LogDensityModel(sys_all)
@@ -293,7 +263,7 @@ octoplot(model_rel_rv, chain_rel_rv)
 ```@example 1
 q(v) = round.(quantile(vec(v), (0.16, 0.5, 0.84)), sigdigits=3)
 chains = [
-    "DR4 + Tycho-2" => chain_abs,
+    "Gaia DR4 only" => chain_abs,
     "+ relative astrometry" => chain_abs_rel,
     "+ RV (everything)" => chain_all,
     "relative astrometry + RV" => chain_rel_rv,
@@ -318,3 +288,23 @@ And the full corner plot of the joint model:
 ```@example 1
 octocorner(model_all, chain_all, small=true)
 ```
+
+## [Adding a position from 1991](@id astrom-dr4-rv-tycho)
+
+When the companion's period is longer than the five years of DR4, part of its pull looks like
+proper motion. A position from 26 years earlier separates the two. The HipTyc Catalogue
+([doi:10.5281/zenodo.25732223](https://doi.org/10.5281/zenodo.25732223), CC BY-NC 4.0) puts the
+Hipparcos and Tycho-2 positions in Gaia's frame, with realistic errors:
+
+```julia
+using Parquet2
+early_obs = legacy_early_epoch_obs(51658; target=A, blends=(B,), ref=Barycentre)   # HIP number
+```
+
+This follows the catalogue's advice on which measurement to use. HD 91312 is in the Hipparcos
+catalogue, but Hipparcos saw it accelerate and did not publish a standard solution, so the
+advice is Tycho-2. Add `early_obs` to the `observations` of any model above that has the
+absolute frame. We don't run this step here because the Tycho-2 files are large (1.1 GB and
+730 MB). See [Hipparcos and Tycho-2](@ref hiptyc).
+
+TYCHO_TEXT

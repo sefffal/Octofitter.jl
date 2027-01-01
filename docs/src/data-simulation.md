@@ -301,7 +301,7 @@ The same three steps — build a model with real epochs, draw parameters, call `
 
 ```julia
 gaia_obs = GaiaDR4AstromObs(transits; target=Photocentre(:G), ref=Barycentre)
-hip_obs = HipparcosLegacyObs(row; target=A, blends=(b,), ref=Barycentre)
+hip_obs = HipparcosLegacyObs(hip; target=A, blends=(b,), ref=Barycentre)
 
 sys = System(
     name="absolute_simulation",
@@ -321,7 +321,7 @@ sys = System(
 )
 ```
 
-`A` and `b` each need a `flux_G` and a `flux_Hp` variable for this: the companion's flux ratios are read from the bodies. Set the host's to `1.0` and a dark companion's to `0.0`. [Fit RV, Gaia DR4, and Hipparcos](@ref fit-rv-dr4) shows where `transits`, `row`, `ra0` and `dec0` come from.
+`A` and `b` each need a `flux_G` and a `flux_Hp` variable for this: the companion's flux ratios are read from the bodies. Set the host's to `1.0` and a dark companion's to `0.0`. [Fit RV, Gaia DR4, and Hipparcos](@ref fit-rv-dr4) shows where `transits`, `ra0` and `dec0` come from.
 
 For a fully worked absolute-astrometry simulation, including how to build a realistic scan law and noise model for a chosen target, see [Simulating and Fitting Gaia DR4 Data](@ref data-simulation-dr4).
 

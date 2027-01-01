@@ -19,16 +19,16 @@ Compared directly, a Hipparcos and a Gaia position would show motion that is not
 CC BY-NC 4.0) corrects for this. For 117,955 Hipparcos and 2.5 million Tycho-2 entries it gives
 the frame correction at the star's position, and calibrated errors, against Gaia DR4.
 
-Download the files you need from its [release page](https://github.com/sefffal/HipTyc/releases/tag/v0.5).
-For most stars that is `dr4_v0.5_hipparcos.parquet` (118 MB):
+Octofitter downloads the catalogue the first time you use it, and looks your star up. Reading the
+files needs the Parquet2 package (`pkg> add Parquet2`):
 
 ```julia
-using Parquet2, DataFrames
-hipparcos = DataFrame(Parquet2.Dataset("dr4_v0.5_hipparcos.parquet"); copycols=false)
-row = hipparcos[findfirst(==(16537), hipparcos.hip), :]   # ϵ Eridani
+using Octofitter, Parquet2
+hip_obs = HipparcosLegacyObs(16537; target=A, blends=(b,), ref=Barycentre)   # ϵ Eridani
 ```
 
-The column `early_epoch_use` says which measurement to use for your star:
+The Hipparcos position is not the best choice for every star. [`hiptyc_row`](@ref) returns the
+star's catalogue row, and its column `early_epoch_use` says which measurement to use:
 
 | `early_epoch_use` | Meaning | Observation |
 |---|---|---|
@@ -36,33 +36,24 @@ The column `early_epoch_use` says which measurement to use for your star:
 | `"tycho2"` | It did not, for instance because it saw the star accelerate; use the Tycho-2 position | [`TychoLegacyObs`](@ref) |
 | `"none"` | Neither is usable | |
 
-A `HipparcosLegacyObs` needs only the row:
+[`legacy_early_epoch_obs`](@ref) follows that advice for you:
 
 ```julia
-hip_obs = HipparcosLegacyObs(row; target=A, blends=(b,), ref=Barycentre)
+early_obs = legacy_early_epoch_obs(51658; target=A, blends=(B,), ref=Barycentre)   # HD 91312
 ```
 
-A Tycho-2 position is an average over every time the satellite's star mapper crossed the star.
-`TychoLegacyObs` averages the model in the same way, so it also needs the star's *scan design*.
-For a star in the Hipparcos catalogue:
+!!! note "The Tycho-2 files are large"
+    The Hipparcos file is 120 MB. Tycho-2 needs two more, only downloaded if you use it: the
+    catalogue (1.1 GB) and the *scan design* (730 MB). A Tycho-2 position is an average over every
+    time the satellite's star mapper crossed the star, and the scan design lists those crossings
+    so that the model can be averaged in the same way.
 
-```julia
-tycho2    = DataFrame(Parquet2.Dataset("dr4_v0.5_tycho2.parquet"); copycols=false)       # 1.1 GB
-designs   = DataFrame(Parquet2.Dataset("v1/tycho2_design.parquet"); copycols=false)       # from tycho2_scan_design_v1.tar
-crossings = DataFrame(Parquet2.Dataset("v1/hip_transits.parquet"); copycols=false)        # the same
+For a star that is only in Tycho-2, use its identifier: `TychoLegacyObs("2752-964-1"; target=A)`.
+If you keep your own copies of the files, all of these functions take their paths as keywords.
+Please cite the catalogue, and state its version.
 
-tyc_row  = tycho2[findfirst(==(row.tyc_recommended), tycho2.tyc), :]
-design   = designs[findfirst(==(tyc_row.tyc), designs.tyc), :]
-transits = crossings[crossings.hip .== design.hip, :]
-tyc_obs  = TychoLegacyObs(tyc_row; design, transits, target=A, blends=(b,), ref=Barycentre)
-```
-
-[`legacy_early_epoch_obs`](@ref) reads `early_epoch_use` and picks between the two. For a star
-that is only in Tycho-2, make `transits` with [`tycho_scan_passes`](@ref).
-
-The system block needs a [full absolute frame](@ref dr4-absolute). Two tutorials show complete
-models: [RV, DR4 and Hipparcos](@ref fit-rv-dr4) uses a Hipparcos position, and
-[Astrometry, DR4, and RV](@ref astrom-dr4-rv) a Tycho-2 one.
+The system block needs a [full absolute frame](@ref dr4-absolute). For a complete model, see
+[Fit RV, Gaia DR4, and Hipparcos](@ref fit-rv-dr4).
 
 !!! warning "Gaia must enter only once"
     HipTyc also lists the long-term proper motion between Hipparcos and Gaia, and its

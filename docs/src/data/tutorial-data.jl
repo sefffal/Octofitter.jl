@@ -40,20 +40,3 @@ function five_parameter_fit(transits; ref_epoch=57936.375, acceleration=false)
     residuals = transits.centroid_pos_al .- X * p
     return (; ra_offset, dec_offset, pmra, pmdec, plx, residuals)
 end
-
-# --- HipTyc v0.5 rows ------------------------------------------------------------------
-# Rows copied out of the catalogue files. Everything the pages know about where
-# HipTyc rows come from is in these two functions.
-_hiptyc_csv(name) = CSV.read(joinpath(@__DIR__, name), DataFrame; comment="#")
-
-"The `hipparcos.parquet` row of one star."
-tutorial_hiptyc_hipparcos(hip) = only(filter(:hip => ==(hip),
-    _hiptyc_csv("hiptyc-v0.5-hipparcos-rows.csv")))
-
-"The `tycho2.parquet` row of one star, with its scan design and transit table."
-function tutorial_hiptyc_tycho2(tyc, hip)
-    row = only(filter(:tyc => ==(tyc), _hiptyc_csv("hiptyc-v0.5-tycho2-rows.csv")))
-    design = only(filter(:tyc => ==(tyc), _hiptyc_csv("hiptyc-v0.5-tycho2-design-rows.csv")))
-    transits = _hiptyc_csv("hiptyc-v0.5-tycho2-transits-hip$hip.csv")
-    return (; row, design, transits)
-end

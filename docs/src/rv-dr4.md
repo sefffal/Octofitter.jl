@@ -21,6 +21,7 @@ Each covers what the others miss:
 
 ```@example 1
 using Octofitter, OctofitterRadialVelocity, Distributions, CairoMakie, PairPlots
+using Parquet2   # reads the HipTyc catalogue
 using Pigeons
 using Statistics
 
@@ -126,12 +127,13 @@ We gave no `variables`, so the observation defines its own: a jitter and the
 
 A Hipparcos position can only be compared with a Gaia one after both have been put in the same
 reference frame, with realistic errors. The HipTyc Catalogue
-([doi:10.5281/zenodo.25732223](https://doi.org/10.5281/zenodo.25732223)) does that for
-Hipparcos and Tycho-2 against Gaia DR4. See [Hipparcos and Tycho-2](@ref hiptyc) for how to
-get a row for your star.
+([doi:10.5281/zenodo.25732223](https://doi.org/10.5281/zenodo.25732223), CC BY-NC 4.0) does that for
+Hipparcos and Tycho-2 against Gaia DR4. Give Octofitter the star's HIP number, and it looks the
+star up. The first time, it asks to download the catalogue file (120 MB). See
+[Hipparcos and Tycho-2](@ref hiptyc) for the details.
 
 ```@example 1
-hiptyc = tutorial_hiptyc_hipparcos(hip_id)
+hiptyc = hiptyc_row(hip_id)
 hip_obs = HipparcosLegacyObs(hiptyc; target=A, blends=(b,), ref=Barycentre)
 ```
 
@@ -280,4 +282,4 @@ and phase, so Gaia's five years are enough to separate orbit from proper motion.
 useful check in itself, since Hipparcos and Gaia are independent.
 
 An early position matters more when there are few or no radial velocities, or when the period
-is much longer than Gaia's five years. The [next tutorial](@ref astrom-dr4-rv) has such a companion.
+is much longer than Gaia's five years. 

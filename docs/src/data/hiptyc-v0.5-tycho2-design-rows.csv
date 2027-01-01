@@ -1,5 +1,0 @@
-# Tycho-2 scan design of TYC 3005-1206-1 (HD 91312)
-# From the HipTyc Catalogue v0.5 (Gaia DR4 edition), https://doi.org/10.5281/zenodo.25732223, file tycho2_scan_design_v1.tar: tycho2_design.parquet.
-# License: CC BY-NC 4.0. Values are unmodified; all columns, one row. Please cite the catalogue if you use them.
-tyc,hip,design_source,n_orbits,n_transits,E_aa,E_ad,E_da,E_dd,b_ra,b_dec,epoch_rms_ra,epoch_rms_dec,shape_aa,shape_ad,shape_dd,epoch_ra,epoch_dec,plx_removed,pm_ap_ra,pm_ap_dec,pm_ap_source,const_ra,const_dec
-3005-1206-1,51658,hipparcos_scan_records,40,171.0,1991.6086170633678,-0.005752516450790779,0.015501010702888784,1991.8153930193753,-0.039447397122323605,-0.0025541569538223355,0.8668058321944137,0.8497190555130418,0.6779303297294084,-0.05978120770000716,0.3220696702705916,1991.87,1991.82,29.13,-142.04,8.0,hipparcos_1997,-35.93170950944628,2.3130219973004302
