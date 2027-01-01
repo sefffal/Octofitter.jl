@@ -1688,8 +1688,8 @@ end
             plx  ~ truncated(Normal(cat.plx, cat.plx_error), lower=0)
             ra   = cat.ra;   dec  = cat.dec           # degrees, at ref_epoch
             pmra ~ Normal(cat.pmra, 10); pmdec ~ Normal(cat.pmdec, 10)   # mas/yr
-            rv   = 0.0                                # km/s
-            ref_epoch = 57388.0                       # MJD
+            rv   = 0.0                                # m/s
+            ref_epoch = 57388.5                       # MJD of J2016.0
         end
 
     (`pmra`/`pmdec` could also be defined in this observation's own `variables=`

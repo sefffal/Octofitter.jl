@@ -352,7 +352,7 @@ end
 
 # Every column a chain from `model` carries: free and derived variables alike.
 _expected_columns(model::LogDensityModel) = Set{Symbol}(keys(flatten_named_tuple(
-    model.arr2nt(collect(model.sample_priors(Random.default_rng()))))))
+    model.arr2nt(collect(_draw_in_domain(Random.default_rng(), model.sample_priors, model.arr2nt))))))
 _expected_columns(sys) = Set{Symbol}(list_parameter_names(sys))
 
 # v1 files have two HDUs; the section table is HDU 3 when present.

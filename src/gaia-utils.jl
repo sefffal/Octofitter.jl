@@ -307,7 +307,7 @@ sys = System(name="s", bodies=(A, b), observations=(pma,), variables=@variables 
     pmra  ~ Normal(cat.pmra, 10)
     pmdec ~ Normal(cat.pmdec, 10)
     rv    = 0.0
-    ref_epoch = Octofitter.jd2mjd(2457388.5)
+    ref_epoch = Octofitter.jd2mjd(2457389.0) # J2016.0
 end)
 ```
 
