@@ -81,7 +81,8 @@ NamedTuple(s) for the requested sample index (or all of them).
 function mcmcchain2result(model, chain, ii=(:))
     # A template sample tells us the shape: which names exist in each
     # namespace, and which of them are vector-valued.
-    template = model.arr2nt(collect(model.sample_priors(Random.default_rng())))
+    template = model.arr2nt(collect(
+        _draw_in_domain(Random.default_rng(), model.sample_priors, model.arr2nt)))
 
     # (owner-or-nothing, variable name, chain column(s))
     plan = Tuple{Union{Nothing,Symbol},Symbol,Vector{Symbol}}[]

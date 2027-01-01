@@ -165,7 +165,7 @@ function _probe_chunk_size(ℓπ, θ, D::Int, candidates, verbosity::Int)
 end
 
 """
-    LogDensityModel(system; autodiff=nothing, verbosity=2, chunk_sizes=nothing)
+    LogDensityModel(system; autodiff=nothing, verbosity=2, chunk_sizes=nothing, prior_checks=1000)
 
 Compile `system` into a log-posterior and its gradient, ready for a sampler.
 
@@ -178,7 +178,13 @@ Compile `system` into a log-posterior and its gradient, ready for a sampler.
     gradient compile, so this is worth it only for a long run on a large model,
     or to check the default on unfamiliar hardware. Ignored if `autodiff` is
     given.
-  - `verbosity` — 0 silences the timing and selection reports.
+  - `prior_checks` — how many draws from the priors to try the model at before
+    returning it, or 0 to skip. Warns about draws that fall outside the model's
+    domain (which samplers score -Inf), naming the variable responsible, and
+    about any other error a draw raises. See `Octofitter.rejection_summary` for
+    the same information about a sampling run.
+  - `verbosity` — 0 silences the timing and selection reports, and the
+    out-of-domain warning.
 """
 mutable struct LogDensityModel{D,Tℓπ,T∇ℓπ,TSys,TLink,TInvLink,TArr2nt,TPriSamp,ADType}
     # Dimensionality
@@ -200,13 +206,16 @@ mutable struct LogDensityModel{D,Tℓπ,T∇ℓπ,TSys,TLink,TInvLink,TArr2nt,TP
     const sample_priors::TPriSamp
     # A set of starting points that can be sampled from to initialize a sampler, or nothing
     starting_points::Union{Nothing,Vector} 
-    function LogDensityModel(system::System; autodiff=nothing, verbosity=2, chunk_sizes=nothing)
+    function LogDensityModel(system::System; autodiff=nothing, verbosity=2, chunk_sizes=nothing,
+                             prior_checks::Int=1000)
         verbosity >= 1 && @info "Preparing model"
 
         sample_priors = make_prior_sampler(system)
 
         # Choose parameter dimensionality and initial parameter value
-        initial_θ_0 = sample_priors(Random.default_rng())
+        # One whose derived variables exist: a prior may admit draws they do not.
+        arr2nt = Octofitter.make_arr2nt(system)
+        initial_θ_0 = _draw_in_domain(Random.default_rng(), sample_priors, arr2nt)
         D = length(initial_θ_0)
         verbosity >= 2 && @info "Determined number of free variables" D
 
@@ -224,7 +233,6 @@ mutable struct LogDensityModel{D,Tℓπ,T∇ℓπ,TSys,TLink,TInvLink,TArr2nt,TP
 
         ln_prior_transformed = make_ln_prior_transformed(system)
         # ln_prior = make_ln_prior(system)
-        arr2nt = Octofitter.make_arr2nt(system) 
         ln_like_generated = make_ln_like(system, arr2nt(initial_θ_0))
 
         # Check number type
@@ -266,21 +274,8 @@ mutable struct LogDensityModel{D,Tℓπ,T∇ℓπ,TSys,TLink,TInvLink,TArr2nt,TP
         # an error, we'll see it right away instead of burried in some deep stack
         # trace from the sampler, autodiff, etc.
         #
-        # Build the orbital system *uncaught* first. `ln_like_generated` swallows
-        # construction failures and returns -Inf — which is right during sampling,
-        # where a bad proposal is just a rejected proposal, but wrong here: a
-        # malformed hierarchy is a property of the model, not of one draw, and it
-        # would otherwise reach the user as a warning from inside the sampler
-        # instead of an error at the line that defined the model. A *domain*
-        # failure is exempt: the priors are entitled to admit a draw the elements
-        # do not, and the sampler will handle it.
-        if ln_like_generated isa GeneratedLnLike
-            try
-                ln_like_generated.build(arr2nt(initial_θ_0))
-            catch err
-                _is_domain_failure(err) || rethrow()
-            end
-        end
+        # A failure that is a property of the model propagates from here; a
+        # domain failure is a property of this one draw, and scores -Inf.
         ln_like_generated(system, arr2nt(initial_θ_0))
 
         ln_prior_transformed(initial_θ_0,false)
@@ -318,7 +313,15 @@ mutable struct LogDensityModel{D,Tℓπ,T∇ℓπ,TSys,TLink,TInvLink,TArr2nt,TP
                 end
                 # Transform back from the unconstrained support to constrained support for the likelihood function
                 θ_natural = @inline Bijector_invlinkvec(θ_transformed)
-                θ_structured = @inline arr2nt(θ_natural)
+                _count_evaluation!()
+                θ_structured = try
+                    @inline arr2nt(θ_natural)
+                catch err
+                    # Out of domain, so zero density; anything else is a bug in
+                    # the model and is rethrown.
+                    _reject_or_rethrow(:variables, err)
+                    return convert(eltype(θ_transformed), -Inf)
+                end
                 lpost += @inline ln_prior_transformed(θ_natural,sampled)
                 # Don't compute likelihood if we fell outside the prior bounds
                 if !isfinite(lpost)
@@ -434,6 +437,9 @@ mutable struct LogDensityModel{D,Tℓπ,T∇ℓπ,TSys,TLink,TInvLink,TArr2nt,TP
         if !isconcretetype(out_type_arr2nt)
             @warn "\nThis model specification (arr2nt) is not type-stable, which will likely hurt sampling performance.\nCheck for global variables used within your model definition, and prepend these with `\$`.\nIf that doesn't work, you could trying running:\n`Cthulhu.@descend model.arr2nt(model.sample_priors(Random.Xoshiro(0)))` for more information.\nFor assistance, please file an issue on GitHub." out_type_prior out_type_like out_type_arr2nt out_type_model
         end
+
+        prior_checks > 0 && _check_prior_draws(system, sample_priors, arr2nt, ln_like_generated;
+            draws=prior_checks, verbosity)
 
         # Return fully concrete type wrapping all these functions
         new{

@@ -68,6 +68,7 @@ include("model/corrections.jl")
 include("model/nodes.jl")
 include("macros.jl")
 include("model/codegen.jl")
+include("model/rejections.jl")
 # After codegen: reuses its `BumpAlloc`, and the names it emits are the ones
 # the code generator agrees to expose (`INTERIM_SYSTEM_VAR`).
 include("model/anchored-frame.jl")
