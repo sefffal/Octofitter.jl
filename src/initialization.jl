@@ -143,7 +143,9 @@ The `fixed_params` guess can include:
 
 Available keyword arguments include:
  - `verbosity=1`: control extra logging, can be 0 for silent, up to 4 for debugging info
- - `pathfinder_autodiff=AutoForwardDiff()`: what autodiff backend to use for initialization (not necessarily the same one used for the model in general)
+ - `pathfinder_autodiff=nothing`: what autodiff backend to use for initialization. By default, the one the model
+    was built with (`LogDensityModel(sys; autodiff=...)`), or ForwardDiff if the model has no gradient of its own
+    because it has discrete variables, which are held fixed here.
  - `nruns=8`: how many runs of multi-pathfinder to use
  - `ntries=2`: how many times can pathfinder fail and restart
  - `ndraws=1000`: how many draws to return from the pathfinder approximation
@@ -203,7 +205,7 @@ function initialize!(rng::Random.AbstractRNG,
     ntries=2, 
     ndraws=1000, 
     verbosity=1,
-    pathfinder_autodiff=AutoForwardDiff(),
+    pathfinder_autodiff=nothing,
     use_pathfinder=true,
 )
     # # If no fixed parameters, just call the original initializer
@@ -630,13 +632,28 @@ function guess_starting_position_with_fixed(
     return bestparams, bestlogpost
 end
 
+# The random number generator to hand to Pathfinder.
+#
+# Pathfinder 0.10 gives each path its own generator by calling `copy(rng)`, which
+# not every `AbstractRNG` supports. `octofit_pigeons` initializes the model with
+# the `SplittableRandom` of a Pigeons replica, which has no `copy` method, so every
+# such run fell back to a single starting point (#184). The standard library's
+# generators are passed through untouched, so seeded runs are unaffected; any other
+# is used to seed a `Xoshiro`.
+_pathfinder_rng(rng::Union{Random.TaskLocalRNG,Random.Xoshiro,Random.MersenneTwister}) = rng
+_pathfinder_rng(rng::Random.AbstractRNG) = Random.Xoshiro(rand(rng, UInt64))
+
+# The backend `model` was built with.
+autodiff_type(::LogDensityModel{D,Tℓπ,T∇ℓπ,TSys,TLink,TInvLink,TArr2nt,TPriSamp,ADType}) where {
+    D,Tℓπ,T∇ℓπ,TSys,TLink,TInvLink,TArr2nt,TPriSamp,ADType} = ADType
+
 """
 Run optimization and pathfinder with fixed parameters.
 """
 function optimization_and_pathfinder_with_fixed(
     rng, model, fixed_values, fixed_indices, variable_indices;
     nruns=8, ntries=2, ndraws=1000, verbosity=1,
-    pathfinder_autodiff=AutoForwardDiff(),
+    pathfinder_autodiff=nothing,
     use_pathfinder=true,
 )
     # First, identify which parameters are discrete vs continuous
@@ -810,34 +827,32 @@ function optimization_and_pathfinder_with_fixed(
             return model.ℓπcallback(full_params)
         end
         
-        # function pathfinder_∇ℓπcallback(reduced_params)
-        #     full_params = pathfinder_reduced_to_full(reduced_params)
-            
-        #     # Get full gradient
-        #     logpost, full_grad = model.∇ℓπcallback(full_params)
-            
-        #     # Extract gradient components for pathfinder variable parameters
-        #     reduced_grad = full_grad[pathfinder_variable_indices]
-            
-        #     return logpost, reduced_grad
-        # end
-
-        autodiff_type(model::LogDensityModel{D,Tℓπ,T∇ℓπ,TSys,TLink,TInvLink,TArr2nt,TPriSamp,ADType}) where {D,Tℓπ,T∇ℓπ,TSys,TLink,TInvLink,TArr2nt,TPriSamp,ADType} = ADType
-        
         # Define optimization function for pathfinder
-        pathfinder_f = OptimizationFunction(
-            # (u, p) -> -pathfinder_ℓπcallback(u),
-            (u, p) -> begin
-                l = -pathfinder_ℓπcallback(u)
-                if !isfinite(l)
-                    @warn "no finite " l maxlog=10
-                end
-                l
-            end,
-            pathfinder_autodiff
-            # this is because users might pick finitediff for models with discrete variables
-            # but we still want to optimize efficiently here where we've masked out all the discrete variables
-        )
+        pathfinder_objective = (u, p) -> begin
+            l = -pathfinder_ℓπcallback(u)
+            if !isfinite(l)
+                @warn "no finite " l maxlog=10
+            end
+            l
+        end
+        # Follow the backend the model was built with: a user who chose, say,
+        # `AutoFiniteDiff` may have a likelihood that ForwardDiff cannot
+        # differentiate at all (#178). Such a model has no discrete variables, so
+        # nothing is masked out and its own gradient callback applies as it stands.
+        #
+        # A model with discrete variables has no gradient callback. They are held
+        # fixed here, so ForwardDiff can be used for the rest.
+        has_gradient = _gradorder(LogDensityProblems.capabilities(model)) > 0
+        pathfinder_f = if !isnothing(pathfinder_autodiff)
+            OptimizationFunction(pathfinder_objective, pathfinder_autodiff)
+        elseif !has_gradient || autodiff_type(model) isa AutoForwardDiff
+            OptimizationFunction(pathfinder_objective, AutoForwardDiff())
+        else
+            OptimizationFunction(pathfinder_objective; grad = (G, u, p) -> begin
+                _, grad = model.∇ℓπcallback(u)
+                G .= .-grad
+            end)
+        end
         
         # Convert the BBO optimum to pathfinder reduced space
         pathfinder_opt = zeros(length(pathfinder_variable_indices))
@@ -901,7 +916,7 @@ function optimization_and_pathfinder_with_fixed(
                         progress = verbosity > 1,
                         maxiters = 25_000,
                         reltol = 1e-6,
-                        rng = rng,
+                        rng = _pathfinder_rng(rng),
                         ntries = 1,
                         # Keep this at 1. With ntasks > 1 the paths run concurrently
                         # against shared model/AD state and multipathfinder throws on
@@ -941,8 +956,17 @@ function optimization_and_pathfinder_with_fixed(
                 break
             end
         catch err
-            @warn "Pathfinder error: $err"
-            @warn "Using BBO result as fallback"
+            err isa InterruptException && rethrow()
+            # The whole error with its traceback, not just `$err`: a fallback
+            # reported without one could not be diagnosed (#184).
+            @warn(
+                "Pathfinder failed. Every starting point will be set to the result of the " *
+                "global optimization instead. Sampling can still proceed, but it starts " *
+                "without an estimate of the posterior's shape.",
+                pathfinder_version = pkgversion(Pathfinder),
+                autodiff = something(pathfinder_autodiff, autodiff_type(model)),
+                exception = (err, catch_backtrace()),
+            )
         end
     end
     

@@ -153,6 +153,9 @@ if TEST_MODE in ("all", "unit")
 end
 
 if TEST_MODE in ("all", "integration")
+    @testset "Initialization" begin
+        include("v2/initialization.jl")
+    end
     @testset "Sampling" begin
         include("v2/sampling.jl")
     end
