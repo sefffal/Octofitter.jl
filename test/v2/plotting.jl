@@ -818,6 +818,113 @@ end
     @test r.rv.data .- r.rv.model ≈ r.rv.resid rtol = 1e-12
 end
 
+# A Barnard-like star (≈4.5 m/s/yr of secular acceleration over ~20 yr) with
+# one RV series per `(name, setting, offset)`. The raw data are the model's own
+# noiseless prediction, so a panel that draws this model must pass exactly
+# through every point.
+function _secular_model(insts; ein=:on, blt=:on, absolute=true, a=1.0, m=5mjup)
+    ep = collect(range(52000.0, 59500.0, length=40))
+    rvobs(name, sec, off, rv) = RadialVelocityObs(
+        Table(epoch=ep, rv=rv, σ_rv=fill(1.0, length(ep)));
+        target=:A, ref=Barycentre, name, secular_acceleration=sec,
+        trend_function=(θ_obs, t) -> θ_obs.slope * (t - 56000),
+        variables=(@variables begin
+            offset = $off
+            slope = 0.002
+            jitter = 0.5
+        end))
+    function build(rvs)
+        A = Octofitter.Body(name="A", variables=@variables begin mass = 0.16 end)
+        b = Octofitter.Body(name="b", about=A, variables=@variables begin
+            mass ~ Uniform(0.99m, 1.01m)
+            a = $a; e = 0.2; i = 1.2; ω = 1.1; Ω = 2.2; tp = 57000.0
+        end)
+        frame = absolute ? @variables(begin
+            plx = 546.98; ra = 269.45; dec = 4.69
+            pmra = -801.55; pmdec = 10362.39; rv = -110110.0
+            ref_epoch = 56000.0
+        end) : @variables(begin plx = 546.98 end)
+        obs = [rvobs(n, sec, off, rvs[i]) for (i, (n, sec, off)) in enumerate(insts)]
+        return Octofitter.LogDensityModel(
+            Octofitter.System(name="secular", bodies=[A, b], observations=obs,
+                variables=frame, einstein_rv=ein, observing_geometry=:on,
+                barycentric_lighttime=blt, verbosity=0); verbosity=0)
+    end
+    draws(model) = Octofitter.result2mcmcchain(
+        [model.arr2nt(collect(model.sample_priors(Xoshiro(3)))) for _ in 1:2])
+    blank = build([zeros(length(ep)) for _ in insts])
+    series = PosteriorSeries(blank, draws(blank))
+    model = build([collect(Octofitter.simulate(o, obscontext(series, o)).rv_model)
+                   for o in blank.system.observations])
+    return model, PosteriorSeries(model, draws(model))
+end
+
+@testset "RV curves carry everything the likelihood models ($label)" for (label, insts, kw) in (
+        ("secular :model", [("RVa", :model, 10.0)], (;)),
+        ("secular :data_corrected", [("RVa", :data_corrected, 10.0)], (;)),
+        ("default setting", [("RVa", nothing, 10.0)], (;)),
+        ("mixed instruments", [("RVa", :model, 10.0), ("RVb", :data_corrected, -300.0),
+            ("RVc", nothing, 55.0)], (;)),
+        ("no light-travel solve", [("RVa", :model, 10.0)], (; blt=:off)),
+        ("no absolute frame", [("RVa", :model, 10.0)], (; absolute=false)),
+        ("Einstein term off", [("RVa", :model, 10.0), ("RVb", :data_corrected, 0.0)],
+            (; ein=:off, a=0.05, m=0.15)))
+    model, series = _secular_model(insts; kw...)
+    curve = first(modelcurves(series, ObservableQuery(radvel, :A, Barycentre)))
+    absolute = get(kw, :absolute, true)
+    for obs in model.system.observations
+        ch = only(plotchannels(obs))
+        ctx = obscontext(series, obs; draw=1)
+        at = [findfirst(==(t), series.ts) for t in obs.table.epoch]
+        # `octoplot`: this instrument's own curve, over raw measurements.
+        own = curve .+ Octofitter.datacalibration(obs, ch, ctx, series.ts)
+        @test own[at] ≈ obs.table.rv atol = 1e-6
+        # `rvplot`: one shared orbital curve, over calibrated measurements.
+        r = Octofitter.residuals(obs, ctx).rv
+        @test r.data ≈ curve[at] atol = 1e-6
+        @test maximum(abs, r.resid) < 1e-9
+
+        # Not merely self-consistent: strip the offset and trend and what is
+        # left of the calibration is the secular drift, for the series that
+        # model it and no others.
+        rest = Octofitter.datacalibration(obs, ch, ctx, series.ts) .-
+               ctx.θ_obs.offset .- 0.002 .* (series.ts .- 56000)
+        if model.system.einstein_rv
+            if absolute && obs.secular_acceleration === :model
+                yrs = (series.ts .- 56000.0) ./ PlanetOrbits.year2day_julian
+                slope = (rest[end] - rest[1]) / (yrs[end] - yrs[1])
+                @test 4.0 < slope < 5.0                     # m/s/yr
+                @test rest ≈ slope .* yrs atol = 0.5
+            else
+                @test maximum(abs, rest) < 1e-9
+            end
+        end
+    end
+end
+
+@testset "a draw can be named by CartesianIndex" begin
+    # `argmax(chain[:logpost])` is one, because the column is a matrix (#78).
+    model, obs = _plotting_test_model()
+    rng = Xoshiro(5)
+    nts = [model.arr2nt(collect(model.sample_priors(rng))) for _ in 1:12]
+    flat = Octofitter.result2mcmcchain(nts)
+    logpost = reshape(Float64[1, 2, 3, 4, 5, 6, 7, 8, 99, 10, 11, 12], 6, 1, 2)
+    vals = cat(permutedims(reshape(Array(flat), 6, 2, :), (1, 3, 2)), logpost; dims=2)
+    chain = Octofitter.MCMCChains.Chains(vals, [names(flat); :logpost])
+
+    I = argmax(chain[:logpost])
+    @test I == CartesianIndex(3, 2)
+    @test PosteriorSeries(model, chain; ii=[I]).ii == [9]
+    @test PosteriorSeries(model, chain; ii=I).ii == [9]
+    @test PosteriorSeries(model, chain; ii=9).ii == [9]
+    @test PosteriorSeries(model, chain; ii=[CartesianIndex(2, 1), I]).ii == [2, 9]
+    @test Octofitter.mcmcchain2result(model, chain, I) ==
+          Octofitter.mcmcchain2result(model, chain, 9)
+    @test PlanetOrbits.period(construct_system(model, chain, I), 1) ==
+          PlanetOrbits.period(construct_system(model, chain, 9), 1)
+    @test_throws BoundsError PosteriorSeries(model, chain; ii=[CartesianIndex(7, 1)])
+end
+
 @testset "octoplot without Makie errors helpfully" begin
     # (Makie is not loaded in the test env, so the stub must fire.)
     if !haskey(Base.loaded_modules_array() |> ms -> Dict(nameof(m) => m for m in ms), :Makie)

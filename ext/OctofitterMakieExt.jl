@@ -632,7 +632,8 @@ and re-enter at the other, with limits pinned to the wrap range.
 ## Which side gets calibrated
 
 `calibrate=:model` leaves the measurements exactly as reported and gives
-**each draw's model curve that draw's own instrument offset and trend**
+**each draw's model curve that draw's own instrument offset, trend and (for a
+`secular_acceleration=:model` series) secular-acceleration drift**
 ([`datacalibration`](@ref)). This is the only arrangement in which many draws
 and one dataset are simultaneously honest, so it is what a per-instrument
 panel uses.
@@ -1351,7 +1352,7 @@ function _panelnames(groups)
 end
 
 """
-    octoplot(model, chain; N=250, seed=0, show_sky=nothing, show_phase=nothing,
+    octoplot(model, chain; N=250, seed=0, ii=nothing, show_sky=nothing, show_phase=nothing,
              whiten=nothing, channels=nothing, gpband=nothing, gpcurve=nothing,
              boxwidth=nothing,
              tmin=nothing, tmax=nothing, ts=nothing,
@@ -1363,6 +1364,9 @@ panel when the system has angular observables; one time-series panel per
 channel group; phase-folded panels; then any bespoke `defaultpanels`. All
 epoch axes are linked — calendar dates along the top of the figure, MJD along
 the bottom.
+
+**The draws** are `N` samples picked at random (`seed=` fixes which), or exactly
+the ones `ii=` names: `ii=[argmax(chain[:logpost])]` draws the best sample alone.
 
 **The time axis** is the [`PosteriorSeries`](@ref) epoch grid, which every
 panel clips to. `tmax="2035-01-01"` (an MJD number, a date string, or a
@@ -1426,9 +1430,10 @@ fold, not just radial velocity. [`rvplot`](@ref) shows one draw and folds by
 default, which is the conventional figure.
 """
 function Octofitter.octoplot(model::Octofitter.LogDensityModel, chain::Chains;
-                             N=250, seed=0, tmin=nothing, tmax=nothing, ts=nothing,
+                             N=250, seed=0, ii=nothing,
+                             tmin=nothing, tmax=nothing, ts=nothing,
                              kwargs...)
-    series = PosteriorSeries(model, chain; N, seed, tmin, tmax, ts)
+    series = PosteriorSeries(model, chain; N, seed, ii, tmin, tmax, ts)
     return Octofitter.octoplot(series; kwargs...)
 end
 
@@ -1745,18 +1750,20 @@ own radial velocity, `PlanetOrbits.frame_rv`, for a model with an absolute
 frame. Whether that drift is part of the *fit* is each dataset's own
 declaration (`secular_acceleration=:model`, the default for an absolute
 `RadialVelocityObs`, or `:data_corrected`) — but either way it is not in this
-figure's model curve, which is the pure `radvel` query, while the plotted
-points are calibrated only by `offset` and `trend_function`. The overlay is
-off by default and drawn dashed for that reason: it shows the size of a term
-the curve leaves out. Residuals and phase folds go through the full forward
-model and are unaffected.
+figure's model curve, which is the pure `radvel` query, and not in the plotted
+points: a `:model` series has the drift this draw fitted subtracted along with
+its `offset` and `trend_function`, and a `:data_corrected` one arrived without
+it. That is what lets instruments with different settings share the curve. The
+overlay is off by default and drawn dashed for that reason: it shows the size
+of a term the figure leaves out.
 
 Returns an [`OctoPlotResult`](@ref); `res.axes.rv.main` and
 `res.axes.rv_phase_b.main` name the panels.
 """
 function Octofitter.rvplot(model::Octofitter.LogDensityModel, chain::Chains,
-                           sample_idx::Integer=_max_logpost_index(chain);
+                           sample_idx::Union{Integer,CartesianIndex}=_max_logpost_index(chain);
                            tmin=nothing, tmax=nothing, ts=nothing, kwargs...)
+    sample_idx = Octofitter._drawindex(chain, sample_idx)
     nsamples = size(chain, 1) * size(chain, 3)
     1 <= sample_idx <= nsamples || throw(ArgumentError(
         "sample_idx=$sample_idx is outside the chain's 1:$nsamples samples."))
@@ -1986,7 +1993,7 @@ function _rvlegend!(gp, allobs, anygp, show_perspective, curvecolor)
     end
     if show_perspective
         push!(marks, Makie.LineElement(color=:darkorange, linewidth=3, linestyle=:dash))
-        push!(labels, "frame RV drift\n(not in the curve)")
+        push!(labels, "frame RV drift\n(not in the curve\nor the points)")
     end
     return Makie.Legend(gp, [instruments, marks],
         [[likelihoodname(o) for o in allobs], labels],
@@ -2185,7 +2192,8 @@ end
 function _onedraw(model, chain, sample_idx)
     i = sample_idx === nothing ?
         (haskey(chain, :logpost) ? argmax(vec(chain[:logpost])) :
-         haskey(chain, :loglike) ? argmax(vec(chain[:loglike])) : 1) : Int(sample_idx)
+         haskey(chain, :loglike) ? argmax(vec(chain[:loglike])) : 1) :
+        Octofitter._drawindex(chain, sample_idx)
     return PosteriorSeries(model, chain; ii=[i]), i
 end
 
