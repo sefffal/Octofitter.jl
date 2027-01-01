@@ -176,8 +176,8 @@ display(chain)</code></pre><pre class="documenter-example-output"><code class="n
 <span class="sgr36"><span class="sgr1">└ </span></span>  D = 11
 <span class="sgr36"><span class="sgr1">┌ Info: </span></span>Determined number type
 <span class="sgr36"><span class="sgr1">└ </span></span>  T = Float64
-ℓπcallback(θ): 0.000022 seconds
-∇ℓπcallback(θ): 0.000029 seconds (1 allocation: 32 bytes)
+ℓπcallback(θ): 0.000024 seconds
+∇ℓπcallback(θ): 0.000028 seconds (1 allocation: 32 bytes)
 <span class="sgr36"><span class="sgr1">┌ Info: </span></span>Starting values not provided for all parameters! Guessing starting point using global optimization:
 <span class="sgr36"><span class="sgr1">│ </span></span>  num_params = 11
 <span class="sgr36"><span class="sgr1">└ </span></span>  num_fixed = 0
@@ -198,16 +198,16 @@ display(chain)</code></pre><pre class="documenter-example-output"><code class="n
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   scans     restarts      Λ        Λ_var      time(s)    allc(B)  log(Z₁/Z₀)   min(α)     mean(α)    min(αₑ)   mean(αₑ)
 ────────── ────────── ────────── ────────── ────────── ────────── ────────── ────────── ────────── ────────── ──────────
-        2          0       2.79       1.61      0.774   4.66e+06        -20   1.11e-24      0.858          1          1
-        4          0       3.09       2.94     0.0557   2.05e+05      -17.2   0.000136      0.806          1          1
-        8          0       4.55       2.99      0.126   5.01e+05      -19.7      0.322      0.757          1          1
-       16          0       3.69       3.84      0.231    8.6e+05      -18.9      0.491      0.757          1          1
-       32          0       4.16       3.82      0.461   1.44e+06      -18.6      0.402      0.743          1          1
-       64          6       4.18       3.37       1.31   4.98e+07      -20.7      0.468      0.757          1          1
-      128         18        3.7        3.4       1.77   8.18e+07      -21.3      0.636      0.771          1          1
-      256         43       3.75       3.26       3.48   1.63e+08        -21      0.679      0.774          1          1
-      512         85       3.78       3.09       6.83   3.24e+08        -21      0.681      0.778          1          1
- 1.02e+03        157       3.86        3.1       13.8   6.49e+08      -20.9      0.698      0.775          1          1
+        2          0       2.79       1.61      0.732   4.66e+06        -20   1.11e-24      0.858          1          1
+        4          0       3.09       2.94     0.0562   2.05e+05      -17.2   0.000136      0.806          1          1
+        8          0       4.55       2.99      0.117   5.01e+05      -19.7      0.322      0.757          1          1
+       16          0       3.69       3.84      0.227    8.6e+05      -18.9      0.491      0.757          1          1
+       32          0       4.16       3.82      0.442   1.44e+06      -18.6      0.402      0.743          1          1
+       64          6       4.18       3.37       1.38   4.98e+07      -20.7      0.468      0.757          1          1
+      128         18        3.7        3.4       1.74   8.18e+07      -21.3      0.636      0.771          1          1
+      256         43       3.75       3.26       3.44   1.63e+08        -21      0.679      0.774          1          1
+      512         85       3.78       3.09       6.82   3.24e+08        -21      0.681      0.778          1          1
+ 1.02e+03        157       3.86        3.1       13.9   6.49e+08      -20.9      0.698      0.775          1          1
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 <span class="sgr36"><span class="sgr1">┌ Info: </span></span>3717 of 27054627 log-density evaluations (0.014%) fell outside the model&#39;s domain and were rejected (scored -Inf):
 <span class="sgr36"><span class="sgr1">│ </span></span>    3362 × orbit construction: body :A has a non-finite mass (Inf). Every barycentre in the system is a mass-weighted average, so no body&#39;s position is defined. If this came from a sampler, t
@@ -241,4 +241,4 @@ pairplot(
     )
 )</code></pre><img src="b178d826.png" alt="Example block output" width="424" height="444"/><h2 id="Resume-sampling-for-additional-rounds"><a class="docs-heading-anchor" href="#Resume-sampling-for-additional-rounds">Resume sampling for additional rounds</a><a id="Resume-sampling-for-additional-rounds-1"></a><a class="docs-heading-anchor-permalink" href="#Resume-sampling-for-additional-rounds" title="Permalink"></a></h2><p>If you would like to add additional rounds of sampling, you may do the following:</p><pre><code class="language-julia hljs">pt = increment_n_rounds!(pt, 2)
 chain, pt = octofit_pigeons(pt)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">(chain = MCMC chain (4096×21×1 Array{Float64, 3}), pt = PT(checkpoint = false, ...))</code></pre><p>This picks up where the previous run left off — no need to start over — which is the usual way to keep adding rounds until <code>log(Z₁/Z₀)</code> stops drifting.</p><p>Updated corner plot:</p><pre><code class="language-julia hljs">using CairoMakie, PairPlots
-octocorner(model,chain,small=false,)</code></pre><img src="78b5ef55.png" alt="Example block output" width="1558" height="1484"/></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../fit-interfere/">« Interferometer Data</a><a class="docs-footer-nextpage" href="../fit-grav-wide/">GRAVITY Wide Data »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Friday 1 January 2027 10:54">Friday 1 January 2027</span>. Using Julia version 1.13.6.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+octocorner(model,chain,small=false,)</code></pre><img src="78b5ef55.png" alt="Example block output" width="1558" height="1484"/></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../fit-interfere/">« Interferometer Data</a><a class="docs-footer-nextpage" href="../fit-grav-wide/">GRAVITY Wide Data »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Friday 1 January 2027 14:35">Friday 1 January 2027</span>. Using Julia version 1.13.6.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>

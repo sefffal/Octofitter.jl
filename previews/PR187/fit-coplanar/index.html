@@ -132,18 +132,18 @@ octoplot(model, init_chain)</code></pre><img src="2e7f51b1.png" alt="Example blo
   scans     restarts      Λ        Λ_var      time(s)    allc(B)  log(Z₁/Z₀)   min(α)     mean(α)    min(αₑ)   mean(αₑ)
 ────────── ────────── ────────── ────────── ────────── ────────── ────────── ────────── ────────── ────────── ──────────
         2          0       3.26       4.25       1.26   9.76e+06  -2.78e+06          0      0.758          1          1
-        4          0       5.26       4.79       0.26   3.23e+06  -2.61e+06          0      0.676          1          1
-        8          0       6.32       4.76        0.5    6.7e+06  -6.76e+04          0      0.643          1          1
+        4          0       5.26       4.79      0.252   3.23e+06  -2.61e+06          0      0.676          1          1
+        8          0       6.32       4.76      0.486    6.7e+06  -6.76e+04          0      0.643          1          1
        16          0       5.94       6.51       1.01   1.32e+07   -1.5e+05          0      0.598          1          1
-       32          0       6.58       7.41       1.96   2.66e+07  -5.07e+03          0      0.548          1          1
-       64          0       7.62       6.23        4.4   1.16e+08       -186          0      0.553          1          1
-      128          0        8.2       6.79       7.83   2.12e+08       -207          0      0.516          1          1
-      256          3       8.47       7.57       17.8   4.24e+08       -206    3.7e-63      0.483          1          1
-      512          6       9.05       8.18       38.4    8.4e+08       -204   8.85e-52      0.444          1          1
- 1.02e+03         13       9.32       8.64       73.9   1.68e+09       -204   1.86e-15       0.42          1          1
+       32          0       6.58       7.41       1.97   2.66e+07  -5.07e+03          0      0.548          1          1
+       64          0       7.62       6.23       4.82   1.22e+08       -186          0      0.553          1          1
+      128          0        8.2       6.79       7.69   2.12e+08       -207          0      0.516          1          1
+      256          3       8.47       7.57       15.3   4.21e+08       -206    3.7e-63      0.483          1          1
+      512          6       9.05       8.18       30.9    8.4e+08       -204   8.85e-52      0.444          1          1
+ 1.02e+03         13       9.32       8.64       62.6   1.68e+09       -204   1.86e-15       0.42          1          1
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 <span class="sgr36"><span class="sgr1">┌ Info: </span></span>630269 of 48613128 log-density evaluations (1.3%) fell outside the model&#39;s domain and were rejected (scored -Inf):
-<span class="sgr36"><span class="sgr1">│ </span></span>    630149 × orbit construction: `P` [days] must be positive and finite; got P = -1.1618406129738057e6. Unbound orbits have no period — give a negative `a` instead.
+<span class="sgr36"><span class="sgr1">│ </span></span>    630149 × orbit construction: `P` [days] must be positive and finite; got P = -182164.09235698957. Unbound orbits have no period — give a negative `a` instead.
 <span class="sgr36"><span class="sgr1">└ </span></span>This is normal if those are real limits of the model. `Octofitter.rejection_summary()` has the tracebacks.</code></pre><p>Plots the orbits:</p><pre><code class="language-julia hljs">octoplot(model, results)</code></pre><img src="1e0f36da.png" alt="Example block output" width="620" height="1525"/><p>Corner plot:</p><pre><code class="language-julia hljs">octocorner(model, results, small=true)</code></pre><img src="95a69654.png" alt="Example block output" width="1103" height="967"/><p>Now examine the period ratio:</p><pre><code class="language-julia hljs">hist(
     results[:b_P][:] ./ results[:c_P][:],
     axis=(;
@@ -232,19 +232,19 @@ octoplot(model, init_chain)</code></pre><img src="1a08b6a8.png" alt="Example blo
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   scans     restarts      Λ        Λ_var      time(s)    allc(B)  log(Z₁/Z₀)   min(α)     mean(α)    min(αₑ)   mean(αₑ)
 ────────── ────────── ────────── ────────── ────────── ────────── ────────── ────────── ────────── ────────── ──────────
-        2          0       4.51        3.4       1.84   1.78e+07  -1.71e+07          0      0.745          1          1
-        4          0       4.46       4.48      0.287   3.29e+06  -4.15e+05          0      0.712          1          1
-        8          0       5.33       5.02      0.571   7.01e+06  -4.97e+05          0      0.666          1          1
-       16          0       6.74       6.92       1.12   1.35e+07  -1.93e+04          0      0.559          1          1
-       32          0       7.27       7.05       2.21   2.66e+07   -1.9e+04          0      0.538          1          1
-       64          0       8.05       6.83       4.98   1.25e+08       -181          0       0.52          1          1
-      128          0       8.58       8.12       8.86   2.32e+08       -208    4.2e-99      0.461          1          1
-      256          0       8.71       8.55       17.8   4.65e+08       -206  1.87e-283      0.443          1          1
-      512          2        9.3       8.88       34.9   9.25e+08       -207    2.8e-16      0.414          1          1
- 1.02e+03         13       9.73       9.02       70.1   1.84e+09       -207   9.95e-08      0.395          1          1
+        2          0       4.51        3.4        1.5   6.29e+06  -1.71e+07          0      0.745          1          1
+        4          0       4.46       4.48       0.28   3.29e+06  -4.15e+05          0      0.712          1          1
+        8          0       5.33       5.02      0.568   7.01e+06  -4.97e+05          0      0.666          1          1
+       16          0       6.74       6.92       1.11   1.35e+07  -1.93e+04          0      0.559          1          1
+       32          0       7.27       7.05       2.27   2.66e+07   -1.9e+04          0      0.538          1          1
+       64          0       8.05       6.83       4.96   1.25e+08       -181          0       0.52          1          1
+      128          0       8.58       8.12       8.93   2.32e+08       -208    4.2e-99      0.461          1          1
+      256          0       8.71       8.55       17.9   4.65e+08       -206  1.87e-283      0.443          1          1
+      512          2        9.3       8.88       35.6   9.25e+08       -207    2.8e-16      0.414          1          1
+ 1.02e+03         13       9.73       9.02       70.8   1.84e+09       -207   9.95e-08      0.395          1          1
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 <span class="sgr36"><span class="sgr1">┌ Info: </span></span>631848 of 55600098 log-density evaluations (1.1%) fell outside the model&#39;s domain and were rejected (scored -Inf):
-<span class="sgr36"><span class="sgr1">│ </span></span>    631611 × orbit construction: `P` [days] must be positive and finite; got P = -1.3355925408642904e6. Unbound orbits have no period — give a negative `a` instead.
+<span class="sgr36"><span class="sgr1">│ </span></span>    631611 × orbit construction: `P` [days] must be positive and finite; got P = -719886.5937270593. Unbound orbits have no period — give a negative `a` instead.
 <span class="sgr36"><span class="sgr1">└ </span></span>This is normal if those are real limits of the model. `Octofitter.rejection_summary()` has the tracebacks.</code></pre><p>Plots the orbits:</p><pre><code class="language-julia hljs">octoplot(model, results)</code></pre><img src="ddc78c32.png" alt="Example block output" width="620" height="1525"/><p>Corner plot:</p><pre><code class="language-julia hljs">octocorner(model, results, small=true)</code></pre><img src="d0e1edb8.png" alt="Example block output" width="1154" height="967"/><p>Now examine the mutual inclination:</p><pre><code class="language-julia hljs">hist(
     rad2deg.( results[:mut_inc_b_c][:] ),
     axis=(;
@@ -256,4 +256,4 @@ octoplot(model, init_chain)</code></pre><img src="1a08b6a8.png" alt="Example blo
     OrbitOrderPrior(planet_c, planet_b),                     # keeps c interior to b
     NonCrossingPrior(bodies=(planet_b, planet_c)),           # apsides may not cross
     HillStabilityPrior(bodies=(planet_b, planet_c)),         # very basic stability constraint
-]</code></pre><p><a href="../api/#Octofitter.HillStabilityPrior"><code>HillStabilityPrior</code></a>&#39;s docstring gives the exact Gladman criterion and the definition of <code>M★</code> it uses.</p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../rel-astrom-obs/">« Observable Priors</a><a class="docs-footer-nextpage" href="../thiele-innes/">Thiele-Innes Parameters »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Friday 1 January 2027 10:54">Friday 1 January 2027</span>. Using Julia version 1.13.6.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+]</code></pre><p><a href="../api/#Octofitter.HillStabilityPrior"><code>HillStabilityPrior</code></a>&#39;s docstring gives the exact Gladman criterion and the definition of <code>M★</code> it uses.</p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../rel-astrom-obs/">« Observable Priors</a><a class="docs-footer-nextpage" href="../thiele-innes/">Thiele-Innes Parameters »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Friday 1 January 2027 14:35">Friday 1 January 2027</span>. Using Julia version 1.13.6.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>

@@ -7,7 +7,7 @@ using CairoMakie
 using PairPlots
 using Statistics
 using Parquet2   # reads the HipTyc catalogue
-using Pigeons</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi"><span class="sgr33"><span class="sgr1">┌ Warning: </span></span>Module Octofitter with build ID fafbfcfd-ac35-3858-3e8d-be8a87a5574a is missing from the cache.
+using Pigeons</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi"><span class="sgr33"><span class="sgr1">┌ Warning: </span></span>Module Octofitter with build ID fafbfcfd-b54a-5657-e241-9b1e85516abf is missing from the cache.
 <span class="sgr33"><span class="sgr1">│ </span></span>This may mean Octofitter [daf3887e-d01a-44a1-9d7e-98f15c5d69c9] does not support precompilation but is imported by a module that does.
 <span class="sgr33"><span class="sgr1">└ </span></span><span class="sgr90">@ Base loading.jl:2814</span>
 
@@ -89,17 +89,17 @@ chain_astrom, pt = octofit_pigeons(model_astrom, n_chains=32, n_chains_variation
 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
   scans     restarts      Λ        time(s)    allc(B)  log(Z₁/Z₀)   min(α)     mean(α)    min(αₑ)   mean(αₑ)
 ────────── ────────── ────────── ────────── ────────── ────────── ────────── ────────── ────────── ──────────
-        2          0       3.65       0.42   6.84e+05  -8.97e+08          0      0.882          1          1
-        4          0        9.1      0.749   8.44e+05   -2.7e+04          0      0.706      0.996          1
-        8          0       10.2       1.25   7.23e+05  -5.44e+06          0      0.672          1          1
-       16          0       11.2        2.6   1.37e+06       -130  2.46e-231      0.638          1          1
-       32          0       12.2       5.03    2.6e+06       92.9   7.21e-32      0.607      0.999          1
-       64          0       13.2       9.62   5.03e+06       7.48  7.73e-102      0.574          1          1
-      128          0       13.4       19.5   9.68e+06       77.3   3.07e-42      0.566          1          1
-      256          0       14.3       39.4    1.9e+07        113   3.33e-06       0.54          1          1
-      512          0         15       78.6   3.73e+07        117    0.00856      0.517          1          1
- 1.02e+03          1       15.2        157   7.39e+07        117     0.0122      0.508          1          1
- 2.05e+03         14       15.7        311   1.47e+08        116     0.0423      0.493          1          1
+        2          0       3.65      0.429   6.84e+05  -8.97e+08          0      0.882          1          1
+        4          0        9.1       0.71   8.44e+05   -2.7e+04          0      0.706      0.996          1
+        8          0       10.2       1.21   7.23e+05  -5.44e+06          0      0.672          1          1
+       16          0       11.2       2.51   1.37e+06       -130  2.46e-231      0.638          1          1
+       32          0       12.2       5.02    2.6e+06       92.9   7.21e-32      0.607      0.999          1
+       64          0       13.2       9.89   5.03e+06       7.48  7.73e-102      0.574          1          1
+      128          0       13.4       19.3   9.68e+06       77.3   3.07e-42      0.566          1          1
+      256          0       14.3       38.9    1.9e+07        113   3.33e-06       0.54          1          1
+      512          0         15       77.1   3.73e+07        117    0.00856      0.517          1          1
+ 1.02e+03          1       15.2        153   7.39e+07        117     0.0122      0.508          1          1
+ 2.05e+03         14       15.7        306   1.47e+08        116     0.0423      0.493          1          1
 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────</code></pre><p>Plot the marginal mass vs. semi-major axis posterior with contours using PairPlots.jl. Note that <code>B_mass</code> is in solar masses, so we convert for the plot:</p><pre><code class="language-julia hljs">pairplot(
     PairPlots.Series(
         (;
@@ -231,16 +231,16 @@ chain_img, pt = octofit_pigeons(model_img, n_chains=8, n_chains_variational=8, n
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   scans     restarts      Λ        Λ_var      time(s)    allc(B)  log(Z₁/Z₀)   min(α)     mean(α)    min(αₑ)   mean(αₑ)
 ────────── ────────── ────────── ────────── ────────── ────────── ────────── ────────── ────────── ────────── ──────────
-        2          0       1.38       1.24      0.753   9.15e+06       -801          0      0.825          1          1
-        4          0       1.15       1.38     0.0215   1.45e+05       -208  7.99e-181      0.832          1          1
-        8          1       1.83      0.991     0.0459   2.58e+05      -0.76     0.0683      0.812          1          1
-       16          1       1.77      0.994      0.098   4.62e+05     -0.834      0.487      0.816          1          1
-       32          6       1.53       1.91      0.192   8.27e+05      -1.57       0.56      0.771          1          1
-       64         23       1.29      0.665      0.839   2.48e+07      -1.68      0.566       0.87          1          1
-      128         55       1.47      0.606      0.917   2.98e+07      -1.49      0.617      0.862          1          1
-      256        115       1.56       0.55       1.45   5.92e+07      -1.49      0.636       0.86          1          1
-      512        227       1.64      0.592       3.04   1.18e+08      -1.53      0.709      0.851          1          1
- 1.02e+03        496        1.6      0.606       6.01   2.36e+08      -1.57      0.712      0.853          1          1
+        2          0       1.38       1.24      0.625   9.15e+06       -801          0      0.825          1          1
+        4          0       1.15       1.38     0.0207   1.45e+05       -208  7.99e-181      0.832          1          1
+        8          1       1.83      0.991      0.045   2.58e+05      -0.76     0.0683      0.812          1          1
+       16          1       1.77      0.994     0.0892   4.62e+05     -0.834      0.487      0.816          1          1
+       32          6       1.53       1.91      0.184   8.27e+05      -1.57       0.56      0.771          1          1
+       64         23       1.29      0.665      0.835   2.48e+07      -1.68      0.566       0.87          1          1
+      128         55       1.47      0.606      0.695   2.98e+07      -1.49      0.617      0.862          1          1
+      256        115       1.56       0.55       1.46   5.92e+07      -1.49      0.636       0.86          1          1
+      512        227       1.64      0.592       2.94   1.18e+08      -1.53      0.709      0.851          1          1
+ 1.02e+03        496        1.6      0.606       6.11   2.37e+08      -1.57      0.712      0.853          1          1
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 <span class="sgr36"><span class="sgr1">┌ Info: </span></span>22 of 8901555 log-density evaluations (0.00025%) fell outside the model&#39;s domain and were rejected (scored -Inf):
 <span class="sgr36"><span class="sgr1">│ </span></span>    22 × orbit construction: body :A has a non-finite mass (Inf). Every barycentre in the system is a mass-weighted average, so no body&#39;s position is defined. If this came from a sampler, t
@@ -299,8 +299,8 @@ chain_both, pt = octofit_pigeons(model_both, n_chains=32, n_chains_variational=0
 <span class="sgr36"><span class="sgr1">└ </span></span>  D = 20
 <span class="sgr36"><span class="sgr1">┌ Info: </span></span>Determined number type
 <span class="sgr36"><span class="sgr1">└ </span></span>  T = Float64
-ℓπcallback(θ): 0.000142 seconds
-∇ℓπcallback(θ): 16.705279 seconds (15.38 M allocations: 710.606 MiB, 2.23% gc time, 99.97% compilation time)
+ℓπcallback(θ): 0.000110 seconds
+∇ℓπcallback(θ): 9.134190 seconds (15.38 M allocations: 710.680 MiB, 3.06% gc time, 99.98% compilation time)
 <span class="sgr36"><span class="sgr1">┌ Info: </span></span>Starting values not provided for all parameters! Guessing starting point using global optimization:
 <span class="sgr36"><span class="sgr1">│ </span></span>  num_params = 20
 <span class="sgr36"><span class="sgr1">└ </span></span>  num_fixed = 0
@@ -314,17 +314,17 @@ chain_both, pt = octofit_pigeons(model_both, n_chains=32, n_chains_variational=0
 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
   scans     restarts      Λ        time(s)    allc(B)  log(Z₁/Z₀)   min(α)     mean(α)    min(αₑ)   mean(αₑ)
 ────────── ────────── ────────── ────────── ────────── ────────── ────────── ────────── ────────── ──────────
-        2          0       4.97      0.387   6.82e+05  -8.97e+08          0       0.84          1          1
-        4          0       7.91      0.694   8.53e+05  -3.33e+04          0      0.745          1          1
-        8          0       9.87       1.27   7.31e+05  -4.11e+06          0      0.682          1          1
-       16          0       11.1        2.6   1.39e+06       -133  7.86e-233      0.641      0.999          1
-       32          0       12.3       5.06   2.63e+06       85.6   6.03e-35      0.602          1          1
-       64          0       12.8       10.1   5.06e+06       -205  3.64e-287      0.587          1          1
-      128          0       13.8       20.6    9.7e+06       63.5   1.05e-53      0.556          1          1
-      256          0       14.5       40.6   1.91e+07       93.2   2.39e-25      0.531          1          1
-      512          0         15       80.5   3.75e+07        117   0.000964      0.517          1          1
- 1.02e+03          1       15.4        161   7.44e+07        116    0.00809      0.505          1          1
- 2.05e+03          9       15.8        323   1.49e+08        116     0.0221      0.491          1          1
+        2          0       4.97      0.381   6.82e+05  -8.97e+08          0       0.84          1          1
+        4          0       7.91      0.687   8.53e+05  -3.33e+04          0      0.745          1          1
+        8          0       9.87       1.22   7.31e+05  -4.11e+06          0      0.682          1          1
+       16          0       11.1       2.53   1.39e+06       -133  7.86e-233      0.641      0.999          1
+       32          0       12.3       4.89   2.63e+06       85.6   6.03e-35      0.602          1          1
+       64          0       12.8       9.86   5.06e+06       -205  3.64e-287      0.587          1          1
+      128          0       13.8       19.7    9.7e+06       63.5   1.05e-53      0.556          1          1
+      256          0       14.5         40   1.91e+07       93.2   2.39e-25      0.531          1          1
+      512          0         15       79.6   3.75e+07        117   0.000964      0.517          1          1
+ 1.02e+03          1       15.4        158   7.44e+07        116    0.00809      0.505          1          1
+ 2.05e+03          9       15.8        314   1.48e+08        116     0.0221      0.491          1          1
 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────</code></pre><p>Compare all three posteriors to see limits. Close to the star the astrometry is the more sensitive, and on wide orbits the image is. Together they leave only light companions. (The image limits stop at 0.55 M&lt;sub&gt;jup&lt;/sub&gt;, where the range of the evolutionary model ends.)</p><pre><code class="language-julia hljs">vis_layers = (
     PairPlots.Contour(sigmas=[1,3]),
     PairPlots.MarginStepHist(),
@@ -358,4 +358,4 @@ pairplot(
         :sma=&gt;&quot;log₁₀ Semi-major axis [au]&quot;,
         :mass=&gt;&quot;log₁₀ Mass [Mⱼᵤₚ]&quot;
     )
-)</code></pre><img src="5cf6b939.png" alt="Example block output" width="584" height="418"/><p>For a systematic version of this analysis — injecting companions on a grid of mass and separation and measuring what fraction are recovered — see <a href="../completeness/#completeness">Detection Completeness Mapping</a>.</p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../rv-dr4/">« RV, Gaia DR4, and Hipparcos</a><a class="docs-footer-nextpage" href="../completeness/">Detection Completeness Mapping »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Friday 1 January 2027 10:54">Friday 1 January 2027</span>. Using Julia version 1.13.6.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+)</code></pre><img src="5cf6b939.png" alt="Example block output" width="584" height="418"/><p>For a systematic version of this analysis — injecting companions on a grid of mass and separation and measuring what fraction are recovered — see <a href="../completeness/#completeness">Detection Completeness Mapping</a>.</p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../rv-dr4/">« RV, Gaia DR4, and Hipparcos</a><a class="docs-footer-nextpage" href="../completeness/">Detection Completeness Mapping »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Friday 1 January 2027 14:35">Friday 1 January 2027</span>. Using Julia version 1.13.6.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
