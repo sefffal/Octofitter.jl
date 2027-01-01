@@ -421,6 +421,17 @@ duplicated epochs are a construction-time error instead of a silent `-Inf`.
 an `offset` — the zero point is integrated out analytically, so declaring one
 was always a mistake.
 
+!!! warning "Posteriors from marginalized RVs widen on upgrade"
+    Up to OctofitterRadialVelocity 8.1.1, `MarginalizedStarAbsoluteRVObs` returned
+    twice the correct log-likelihood (plus a constant), as if every RV point had
+    been observed twice. `MarginalizedRVObs` fixes this, as does the v8 release
+    8.1.2, so the same model and data give a different posterior: where the RVs
+    dominate, it is about √2 wider. In a joint fit the RVs also lose the extra
+    weight they had against the other data and the priors, so best-fit values can
+    move too. Results made with 8.1.1 or earlier using this likelihood are worth
+    re-running. `StarAbsoluteRVObs` was not affected.
+    See [#174](https://github.com/sefffal/Octofitter.jl/issues/174).
+
 The RV-specific Makie extension is gone: the single-draw RV summary lives in core now,
 built from [`octoplot`](@ref)'s own generic panels. It is also **renamed** — it draws one
 posterior draw, not the posterior, so `rvpostplot` is now [`rvplot`](@ref) and
