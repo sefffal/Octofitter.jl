@@ -404,6 +404,10 @@ The value of Xiao et al. is as quoted in the DR4 catalogue. That catalogue lists
 for this star: the size and inclination above are from its orbital solution, and the mass is from
 the other one, which also allows for an acceleration.
 
+You can explore another orbit fit to this star's Gaia DR4 data on
+[exopo.st](https://exopo.st/#/star/DR4-3238810137558836352?source=DR4GT5). It also finds a companion
+of planetary mass, on an orbit seen far from face-on.
+
 Our result disagrees with Bean et al., although most of the observations are the same. The new
 reduction agrees with Gaia DR4: an orbit of about 1 mas, seen far from face-on, is fully
 consistent with the FGS positions. So is the proper motion. The straight-line fit gives
