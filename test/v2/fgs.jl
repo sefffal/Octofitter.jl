@@ -1,6 +1,6 @@
 # HST FGS epoch astrometry (`FGSEpochAstromObs`).
 #
-# Everything here runs from the three files in test/fgs_testdata, except the last testset:
+# Everything here runs from the three files in test/fgs_testdata, except one testset:
 # with `PICKLEFGS_PRODUCTS` set to a directory, it also checks every product in there.
 
 using Octofitter
@@ -235,15 +235,10 @@ if haskey(ENV, "PICKLEFGS_PRODUCTS")
 end
 
 @testset "O'Neil design: FGS normal points" begin
-    path = joinpath(FGS_PRODUCT_DIR, first(FGS_PRODUCTS))
-    if !isfile(path)
-        @info "skipping FGS O'Neil design test: $path not found"
-    else
-        A = Octofitter.Body(name="A", variables=@variables begin mass = 1.0 end)
-        obs = FGSEpochAstromObs(path; host=A, name="FGS")
-        D = Octofitter._oneil_epochs(obs, (Octofitter.BodyRefSpec{:b}(),))
-        @test D.t == obs.table.epoch
-        @test D.w ≈ 1 ./ (obs.table.σ_x .* obs.table.σ_y)
-        @test all(D.angular) && all(D.reflex) && !any(D.vel)
-    end
+    obs = fgs_quiet(() -> FGSEpochAstromObs(fgs_file("dt_cyg"); host=fgs_star(), name="FGS"))
+    D = Octofitter._oneil_epochs(obs, (Octofitter.BodyRefSpec{:b}(),))
+    @test length(D) == 10
+    @test D.t == obs.table.epoch
+    @test D.w ≈ 1 ./ (obs.table.σ_x .* obs.table.σ_y)
+    @test all(D.angular) && all(D.reflex) && !any(D.vel)
 end
