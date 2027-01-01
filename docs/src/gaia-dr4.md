@@ -326,7 +326,7 @@ tempering is the safer choice here:
 chain, pt = octofit_pigeons(
     model,
     n_chains=32,
-    n_rounds=10,
+    n_rounds=12,
     n_chains_variational=0,
     variational=nothing,
 )

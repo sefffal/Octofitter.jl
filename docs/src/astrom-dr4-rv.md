@@ -36,7 +36,7 @@ carries its own `mass`, and an orbit's total mass comes from the hierarchy.
 A = Body(
     name="A",
     variables=@variables begin
-        mass ~ truncated(Normal(1.61, 0.1), lower=0.1)   # Msol
+        mass ~ truncated(Normal(1.61, 0.1), lower=0.1, upper=3)   # Msol
         flux_G  = 1.0    # the host sets the contrast scale
         flux_Hp = 1.0
     end
@@ -92,26 +92,33 @@ gaia_obs = GaiaDR4AstromObs(
 
 ### The frame
 
-We give the system a [full absolute frame](@ref dr4-absolute), all seven of
-`plx, ra, dec, pmra, pmdec, rv, ref_epoch`. It describes the barycentre in the Gaia DR4 frame,
-and lets us add a position from another catalogue later. We will use the same block for several
-models, so we define it once:
+We give the system a [full absolute frame](@ref dr4-absolute), which describes the barycentre's
+position and motion in the Gaia DR4 frame, and lets us add a position from another catalogue later.
+
+The companion is massive, so the star is tens of milliarcseconds from the barycentre. Gaia
+measures the star, not the barycentre. If we sampled the barycentre's position and motion
+directly, every change to the orbit would need a matching change to the frame, and the sampler
+would be very slow. [`AnchoredFrame`](@ref) lets us sample the **star's** own position and
+motion instead, and derives the barycentre's from them ([more on this](@ref dr4-anchored)).
+We will use the same block for several models, so we define it once:
 
 ```@example 1
 ra0, dec0 = first(transits.ra0), first(transits.dec0)   # DR4's reference point for this star
 
-absolute_frame = @variables begin
-    plx ~ Uniform(20, 45)              # mas
-    # The barycentre's position, as mas offsets from the reference point
-    Δra_mas  ~ Normal(0, 1000)
-    Δdec_mas ~ Normal(0, 1000)
-    ra  = $ra0 + Δra_mas / (3.6e6 * cosd($dec0))
-    dec = $dec0 + Δdec_mas / 3.6e6
-    pmra  ~ Uniform(-237, -37)         # mas/yr
-    pmdec ~ Uniform(-98, 102)
-    rv = 3260.0                        # m/s (Gaia DR4)
-    ref_epoch = 57936.375              # J2017.5, the reference epoch of Gaia DR4
-end
+absolute_frame = AnchoredFrame(A;
+    ref_epoch = 57936.375,              # J2017.5, the reference epoch of Gaia DR4
+    window = extrema(transits.epoch),   # "motion" means the mean motion during DR4
+    variables = @variables begin
+        plx_A ~ Uniform(20, 45)         # mas
+        # The star's position, as mas offsets from the reference point
+        Δra_A  ~ Normal(0, 1000)
+        Δdec_A ~ Normal(0, 1000)
+        ra_A  = $ra0 + Δra_A / (3.6e6 * cosd($dec0))
+        dec_A = $dec0 + Δdec_A / 3.6e6
+        pmra_A  ~ Uniform(-237, -37)    # mas/yr
+        pmdec_A ~ Uniform(-98, 102)
+        rv_A = 3260.0                   # m/s (Gaia DR4)
+    end)
 nothing # hide
 ```
 
@@ -134,7 +141,7 @@ model_abs = Octofitter.LogDensityModel(sys_abs)
 
 ```@example 1
 init_abs = initialize!(model_abs)
-chain_abs, pt = octofit_pigeons(model_abs, n_rounds=10, n_chains=32, n_chains_variational=0, variational=nothing, explorer=SliceSampler())
+chain_abs, pt = octofit_pigeons(model_abs, n_rounds=12, n_chains=32, n_chains_variational=0, variational=nothing, explorer=SliceSampler())
 octoplot(model_abs, chain_abs)
 ```
 
@@ -183,7 +190,7 @@ sys_abs_rel = System(
 )
 model_abs_rel = Octofitter.LogDensityModel(sys_abs_rel)
 init_abs_rel = initialize!(model_abs_rel)
-chain_abs_rel, pt = octofit_pigeons(model_abs_rel, n_rounds=10, n_chains=32, n_chains_variational=0, variational=nothing, explorer=SliceSampler())
+chain_abs_rel, pt = octofit_pigeons(model_abs_rel, n_rounds=12, n_chains=32, n_chains_variational=0, variational=nothing, explorer=SliceSampler())
 octoplot(model_abs_rel, chain_abs_rel)
 ```
 
@@ -225,7 +232,7 @@ sys_all = System(
 )
 model_all = Octofitter.LogDensityModel(sys_all)
 init_all = initialize!(model_all)
-chain_all, pt = octofit_pigeons(model_all, n_rounds=10, n_chains=32, n_chains_variational=0, variational=nothing, explorer=SliceSampler())
+chain_all, pt = octofit_pigeons(model_all, n_rounds=12, n_chains=32, n_chains_variational=0, variational=nothing, explorer=SliceSampler())
 octoplot(model_all, chain_all)
 ```
 

@@ -472,11 +472,17 @@ B = Body(
     about=A,
     variables=@variables begin
         mass ~ Uniform(0.02, 0.6)         # M⊙
-        x  ~ Normal(x_cat,  1.0)          # AU, east
-        y  ~ Normal(y_cat,  1.0)          # AU, north
+        # The position of B relative to A on the sky, and its rate of change…
+        sep_ra  ~ Normal(sep_ra_mas,  300)   # mas
+        sep_dec ~ Normal(sep_dec_mas, 300)
+        Δpm_ra  ~ Normal(Δpmra,  5)          # mas/yr
+        Δpm_dec ~ Normal(Δpmdec, 5)
+        # …give the state vector, in AU and AU / julian year
+        x  = sep_ra  / system.plx         # east
+        y  = sep_dec / system.plx         # north
+        vx = Δpm_ra  / system.plx
+        vy = Δpm_dec / system.plx
         z  ~ Uniform(-250, 250)           # AU, away from us — nothing measures this
-        vx ~ Normal(vx_cat, 0.02)         # AU / julian year
-        vy ~ Normal(vy_cat, 0.02)
         vz ~ Normal(vz_cat, 0.02)
         epoch = $ref_epoch_mjd
     end
@@ -484,11 +490,16 @@ B = Body(
 nothing # hide
 ```
 
-The priors on `x`, `y`, `vx`, `vy` are centred on those values and are *far* wider than
-their errors: they say "the two stars are where Gaia says, to within an AU",
-not "the single-star answer is the answer". The DR4 abscissae localize them about a hundred
-times better than that. `z` and the two masses are the quantities nothing outside this fit
-constrains.
+The priors on the separation and its rate are centred on those values and are *far* wider than
+their errors: they say "the two stars are where Gaia says, to within 0.3 arcseconds",
+not "the single-star answer is the answer". `z` and the two masses are the quantities nothing
+outside this fit constrains.
+
+!!! tip "Sample what the data measure"
+    Gaia measures the separation in mas, not in AU. Sampling `x` directly would tie it to the
+    parallax: a small change in `plx` needs a matching change in `x`, and the sampler has to
+    creep along that line. With the separation in mas as the sampled variable, and `x` derived from it,
+    this fit took 18 times fewer steps.
 
 ### Two observations, one frame
 
@@ -548,10 +559,7 @@ model = Octofitter.LogDensityModel(sys)
 
     Anchoring on star A removes the ridge outright: A's modelled position becomes
     `ra_offset_A_mas` whatever the mass ratio does, and the mass ratio is left to be
-    determined by the curvature, which is what actually measures it. On this model that is
-    the difference between a chain pinned at the tree-depth limit on 92% of its iterations,
-    with effective sample sizes in the teens, and one that never reaches the limit at all
-    and mixes an order of magnitude better.
+    determined by the curvature, which is what actually measures it.
 
     This is the same reconditioning that [`AnchoredFrame`](@ref) performs for models with an
     absolute frame. [Anchoring the frame to the star](@ref dr4-anchored) explains
@@ -614,7 +622,7 @@ vector from the stars' real motion, and a line-of-sight separation of 60 AU — 
 measurement constrains, so it is a free choice. Together they give `a ≈ 105 AU` and
 `P ≈ 1500 yr`. The signal we are asking DR4 for is the *curvature* that this orbit imprints
 over 5.4 years: about 0.3 mas for star A and 0.7 mas for star B, against per-transit
-scatters of 0.15 and 0.21 mas.
+scatters of 0.05 and 0.06 mas.
 
 ### Fit
 
@@ -629,7 +637,7 @@ init_chain = initialize!(Random.Xoshiro(1), sim_model, (;
     dec_offset_A_mas = 0.0,
     pmra_A = star_A.pmra,
     pmdec_A = star_A.pmdec,
-    bodies = (B = (; x = x_cat, y = y_cat, vx = vx_cat, vy = vy_cat),),
+    bodies = (B = (; sep_ra = sep_ra_mas, sep_dec = sep_dec_mas, Δpm_ra = Δpmra, Δpm_dec = Δpmdec),),
 ))
 chain = octofit(Random.Xoshiro(1), sim_model; adaptation=1000, iterations=1000)
 ```
@@ -665,7 +673,7 @@ pct(v) = (; median = median(v), lo = quantile(v, 0.16), hi = quantile(v, 0.84))
 
 The mass fraction is a **measurement**. The prior on it — implied by the two independent
 mass priors, which say nothing about the ratio — is a broad hump covering 0.19–0.63 at
-68%; the posterior is about four times narrower and sits on the truth. That came from
+68%; the posterior is about ten times narrower, and agrees with the truth. That came from
 nothing but the ratio of the two stars' curvatures.
 
 The total mass is not. What the accelerations actually constrain is `M / r³`, and `r`

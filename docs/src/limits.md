@@ -166,7 +166,7 @@ the posterior lies, in bins of semi-major axis:
 ```@example 1
 upper_limits(chain) = map([(1,2), (2,4), (4,8), (8,16), (16,32), (32,65)]) do (lo, hi)
     inbin = lo .<= vec(chain[:B_a]) .< hi
-    (; a_au="$lo–$hi", draws=count(inbin),
+    (; a_au="$(lo)–$(hi)", draws=count(inbin),
        mass95_mjup=round(quantile(vec(chain[:B_mass])[inbin] ./ mjup, 0.95), sigdigits=2))
 end
 DataFrame(upper_limits(chain_astrom))
