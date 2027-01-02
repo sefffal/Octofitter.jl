@@ -32,13 +32,26 @@ scenes_of(pl, p) = [[(d, 0.0, p[4] / (1 + exp(p[3]))), (d + Dw, Dz, p[4] * exp(p
 "Light in the windows over what the scene puts there at scale 1: the median over windows."
 closure(P, scs) = median([(m = sum(sc -> sc[3] .* image(p, sc[1], sc[2]), scs[i]); sum(view(p.y, r)) / (p.E[r[1]] * sum(view(m, r)))) for (i, p) in enumerate(P) for r in p.rng])
 """
+ln L of the single star with its reference image moved to its own best along-scan place in every transit, as `fit_companion` does for the pair. Without that, an error
+of the catalogue position counts against the single star alone and looks like a companion (displaced.jl).
+"""
+function single_star(P, nm; rounds=6)
+    single(Cs) = (d0 = [q.ref for q in Cs]; fit = newton(p -> shape_ll(Cs, 0.0, 0.0, -Inf, p[1]; ds=copy(d0)), [1.0], [0.001]); (fit[1][1], fit[2]))
+    C = compress(P, nm, [[(0.0, 0.0, 1.0)] for _ in P]; half=(60.0, 360.0)); s, l = single(C); h = zeros(16); r = zeros(18)
+    for _ in 1:rounds
+        d = [(K = length(c.h0); profile(c, 0.0, 0.0, 0.0, s, view(h, 1:K), view(r, 1:K+2))[2]) for c in C]; maximum(abs(d[i] - C[i].ref) for i in eachindex(C)) < 0.3 && break
+        C = compress(P, nm, [[(x, 0.0, s)] for x in d]; half=(100.0, 360.0)); s, l = single(C)
+    end
+    return l
+end
+"""
 Search at the single star's covariance, then move the reference scene to the solution and climb again until it stays. `gain` is ln L of the pair less ln L of
 the single star, each with the covariance of its own scene; `chi` is chi2 per sample at the solution.
 """
 function fit_companion(P, nm; rounds=12)
     C0 = compress(P, nm, [[(0.0, 0.0, 1.0)] for _ in P]); b, base, xs, G = search(C0); gain0 = b.l - base; p = copy(b.p); e = b.e; gain = gain0; n = sum(q.n for q in P)
     isfinite(p[3]) || return (; p, e, gain0, gain, chi=sum(C.chi2 for C in C0) / n, rounds=0, C0, xs, G)
-    k = 0
+    k = 0; base = single_star(P, nm)
     for outer k in 1:rounds
         pl = places(C0, p); p[4] = closure(P, scenes_of(pl, [p[1:3]; 1.0])); C1 = compress(P, nm, scenes_of(pl, p)); q, l, e = newton(x -> shape_ll(C1, x...), p, [0.5, 0.5, 0.01, 0.001]); gain = l - base; C0 = C1
         done = hypot(q[1] - p[1], q[2] - p[2]) < 0.5 && abs(q[3] - p[3]) < 0.02; p = q; done && break

@@ -48,7 +48,7 @@ brighter stars, for real stars and equally for synthetic ones drawn from smooth 
 
 - Scene: star + companion at a sky offset and flux ratio; the library's image for both (a companion has its star's colour for now).
 - Covariance: photon and read noise; 1.3 % of the local light; 1.3e-5 of the star's light per sample; per window its background, flux (0.8 %), shifts and a little shape;
-  per transit its flux, across-scan shift, the 16 shape modes about their expected values, and smooth patches (40 × 120 mas, 2 %) for what the modes miss. Widths by
+  per transit its flux, across-scan shift (in effect free), the 16 shape modes about their expected values, and smooth patches (40 × 120 mas, 2 %) for what the modes miss. Widths by
   marginal likelihood of held-out stars (`calib_noise.jl`), checked against the scatter of fitted companion light.
 - The star's along-scan place is free in every transit. That is what keeps position information out.
 - The covariance is frozen at a reference scene, which makes ln L quadratic in the fluxes and lets M = T'S⁻¹r, V = T'S⁻¹T, R be tabulated over the companion's offset
@@ -61,7 +61,8 @@ Cost: about 0.5 s per transit to compress (one thread; much less for 1-D windows
 
 ## Results
 
-Run of 2027-01-02. Injections used `shapefit.jl` as it stands. The other tests ran just before one change: the cosmic-ray mask now compares 1-D windows over
+Run of 2027-01-02. The pairs and the 18 singles were fitted with the code as it stands; widths, depth and injections with the star's across-scan place held to 3 mas (now free, last
+paragraph but one), which moves no pair by more than 0.4 mas. Widths and depth also ran before one more change: the cosmic-ray mask now compares 1-D windows over
 600 mas across scan instead of 200 (a saturated pair of samples had passed on one fast-drifting transit). On 35 other stars the change touches no sample.
 
 **Width of single stars** (`v3/width.jl`; extra variance along scan over the library; an equal pair s apart adds s²/4). 149 held-out stars: median −4 to +2 mas² in every
@@ -71,8 +72,8 @@ magnitude class; star-to-star scatter 3–5 mas² for G < 12.9 and 11–14 for G
 (G > 12.9); slope +4.6 and +10 mas² per 0.1 in ν_eff; taking a line out leaves 3.3 and 4.8 mas². The reddest stars go the other way: 146449455558175616 (BP−RP 4.8,
 ν_eff 1.15) is fitted as a 23 mas pair, about +56 mas². The colour term is linear in ν_eff. Not fixed yet.
 
-**False companions.** On 18 held-out singles of G 10.8–12.4 the best companion gains −57 to 401 in ln L (median 49). Eight of the 18 sit at 9–14 mas with flux ratios of
-0.06–0.22: that is the width error above, not a companion. **Nothing closer than about 20 mas should be read from the shape yet.** On the injection run's 20 untouched
+**False companions.** On 18 held-out singles of G 10.8–12.4 the best companion gains −80 to 420 in ln L (median 68). Eight of the 18 sit at 10–13 mas with flux ratios of
+0.07–0.25: that is the width error above, not a companion. **Nothing closer than about 20 mas should be read from the shape yet.** On the injection run's 20 untouched
 stars the median is 12 (it was 450 before the two table constraints).
 
 **Depth** (`v3/nulls.jl`, 39 single stars): five times the scatter of fitted companion light, as ΔG, and the scatter of f/σ.
@@ -99,7 +100,7 @@ shared by a star's transits before the likelihood can go into a posterior.
 Magnitudes come back to 0.05 mostly. (found − true)/σ scatters by 1–4, as the nulls say.
 
 **Catalogued pairs** (`v3/stars.jl`, 27 pairs of 0.16–0.45″, nothing from DR4 used as a start). 26 of 27 found with a fixed offset: median distance to DR4's secondary
-1.7 mas, to the v1 fit 1.5 mas. Flux ratios sit 4 % above v1's in the median. Against DR4, 9 of 26 agree to 3 % and 14 to 20 %; for 9 DR4's secondary is brighter than ours,
+1.9 mas, to the v1 fit 1.5 mas. Flux ratios sit 4 % above v1's in the median. Against DR4, 9 of 26 agree to 3 % and 14 to 20 %; for 9 DR4's secondary is brighter than ours,
 by up to 3 mag, which the PSF-free check of the pairs wider than 260 mas confirms (`v3/raw_contrast.py`).
 
 **Orbital motion shows** (`v3/slices.jl`). The 27th pair, 47319858020380800 (ϖ 24 mas), fails with a fixed offset because its companion moves 208 mas between
@@ -116,9 +117,11 @@ which the fit never saw [mas/yr], and the offset at 2017.5 [mas]:
 The last two stay 12 and 29 mas from DR4's position at the same epoch. Both libraries agree with each other there to 4 mas and the fits are good; which side is wrong is not
 settled. In a real model the reference scene has to follow the orbit.
 
-**Known limit: the star's place across scan.** Along scan the star is free in every transit, so an error of the catalogue position, or the pull of an unseen neighbour on it, cannot
-reach the companion. Across scan the star is held to the catalogue track within 3 mas (`tshift` in `NoiseModel`). A larger catalogue error across scan can.
-`v3/displaced.jl` measures the effect.
+**A wrong catalogue position** (`v3/displaced.jl`, `v3/displaced_single.jl`: the catalogue star moved by hand, everything fitted again). A neighbour's pull on DPAC's centroid, or an
+unmodelled orbit, moves the catalogue track the windows are registered on. Six stars with a companion: moves of 10 and 28 mas change its offset by 0.5 mas at most and its light by
+0.5 %. Two single stars: a false companion appeared (gain 400–1,700 at 10 mas, up to 15,000 at 28 mas), for two reasons, both mended on 2027-01-02. The single star's reference image now
+moves to its own best place, as the pair's does (`single_star`), and the star's across-scan place is in effect free (`tshift` 60 mas, was 3). At 10 mas the gains are then those of the
+unmoved star (77 and 41 against 73 and 42). At 28 mas they are still 918 and 557, because the reference moves along scan only. A model that knows the star's track should supply it.
 
 **Next:** the colour term; a term shared by a star's transits; the companion's own colour (bright pairs fit at χ²/n 1.2–4.7, singles at 0.8–1.1); a reference scene that follows
 an orbit; spurious windows out to several arcseconds.

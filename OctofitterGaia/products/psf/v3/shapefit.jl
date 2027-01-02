@@ -78,7 +78,7 @@ Base.@kwdef struct NoiseModel
     frac::Float64 = 0.013           # error of a sample, fraction of its own light
     floor::Float64 = 1.3e-5         # and of the star's whole light
     wflux::Float64 = 0.008; tflux::Float64 = 0.04
-    wshift::NTuple{2,Float64} = (0.3, 1.5); tshift::Float64 = 3.0       # across scan only: the along-scan place is free
+    wshift::NTuple{2,Float64} = (0.3, 1.5); tshift::Float64 = 60.0      # across scan, in effect free; the along-scan place is free exactly
     wshape::Float64 = 0.45; nw::Int = 16                                # each window's own shape: this fraction of the first nw modes
     tshape::Float64 = 1.0
     patch::Float64 = 0.02; pw::Float64 = 40.0; pz::Float64 = 120.0      # smooth error beyond the modes, shared by the strips: fraction of the local light, in Gaussian patches of this size [mas]
